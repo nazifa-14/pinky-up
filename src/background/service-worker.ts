@@ -9,3 +9,20 @@ chrome.sidePanel //accesses chrome built in side panel API
     console.error('[PinkyUp] Side panel setup failed:', error)
   })
 
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message.type === 'PRODUCT_DETECTED') {
+    chrome.storage.local.set({
+      currentProduct: message.product ?? null,
+    })
+    .then(() => {
+      sendResponse({ success: true })
+    })
+    .catch((error) => {
+      console.error('[PinkyUp] Failed to save product:', error)
+      sendResponse({ success: false })
+    })
+
+    return true
+  }
+})

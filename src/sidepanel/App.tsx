@@ -1,6 +1,8 @@
 //main react component for side panel : what users see when they open the extension side panel
 
-import { useState } from 'react'
+
+import { useState, useEffect } from 'react'
+import type { Product } from '../core/types'
 import {
   Heart,
   Search,
@@ -9,12 +11,37 @@ import {
 } from 'lucide-react'
 
 export default function App() {
+  const [product, setProduct] = useState<Partial<Product> | null>(null)
   const [showInfo, setShowInfo] = useState(false)
+
+  // Retrieve product information from Chrome storage
+  useEffect(() => {
+    // Get previously saved product
+    chrome.storage.local.get('currentProduct', (result) => {
+      setProduct(result.currentProduct || null)
+    })
+
+    // Listen for newly detected products
+    const handleStorageChange = (
+      changes: { [key: string]: chrome.storage.StorageChange }
+    ) => {
+      if (changes.currentProduct) {
+        setProduct(changes.currentProduct.newValue || null)
+      }
+    }
+
+    chrome.storage.onChanged.addListener(handleStorageChange)
+
+    // Remove listener when component unmounts
+    return () => {
+      chrome.storage.onChanged.removeListener(handleStorageChange)
+    }
+  }, [])
 
   return (
     <main className="min-h-screen bg-[#fffafc] p-5 text-[#29232b]">
 
-      {/* header */}
+      {/* Header */}
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Heart className="text-pink-600" size={25} />
@@ -30,7 +57,7 @@ export default function App() {
         Smarter shopping. Fairer prices.
       </p>
 
-      {/* main section */}
+      {/* Main section */}
       <section className="mt-8 rounded-2xl border border-pink-100 bg-white p-5">
         <div className="flex items-center gap-2">
           <Search className="text-pink-600" size={20} />
@@ -42,15 +69,55 @@ export default function App() {
           products and checking their unit prices.
         </p>
 
+        {/* Detected product */}
         <div className="mt-5 rounded-xl bg-pink-50 p-4">
-          <p className="text-sm font-medium">No product detected yet</p>
-          <p className="mt-1 text-xs text-gray-500">
-            Open a supported retailer product page to get started.
-          </p>
+          {product?.title ? (
+            <div>
+              <p className="text-sm font-semibold text-green-700">
+                Product detected!
+              </p>
+
+              {product.imageUrl && (
+                <img
+                  src={product.imageUrl}
+                  alt={product.title}
+                  className="mt-3 h-24 w-24 rounded-lg object-contain"
+                />
+              )}
+
+              <h3 className="mt-3 font-medium">
+                {product.title}
+              </h3>
+
+              <p className="mt-1 text-sm text-gray-600">
+                {product.brand || 'Brand unavailable'}
+              </p>
+
+              <p className="mt-2 font-semibold">
+                {product.price != null
+                  ? `${product.currency || ''} ${product.price}`
+                  : 'Price unavailable'}
+              </p>
+
+              <p className="mt-1 text-xs text-gray-500">
+                {product.size || 'Size unavailable'}
+              </p>
+            </div>
+          ) : (
+            <div>
+              <p className="text-sm font-medium">
+                No product detected yet
+              </p>
+
+              <p className="mt-1 text-xs text-gray-500">
+                Open a supported retailer product page to get started.
+              </p>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* how it works */}
+      {/* How it works */}
       <section className="mt-6">
         <h3 className="font-semibold">How PinkyUp helps</h3>
 
@@ -59,10 +126,12 @@ export default function App() {
             title="Find product twins"
             description="Discover similar products marketed to different genders."
           />
+
           <Feature
             title="Compare unit prices"
             description="Check whether one version costs more per unit."
           />
+
           <Feature
             title="Check comparability"
             description="Review ingredients, size and product similarities."
@@ -70,7 +139,7 @@ export default function App() {
         </div>
       </section>
 
-      {/* methodology */}
+      {/* Methodology */}
       <button
         onClick={() => setShowInfo(!showInfo)}
         className="mt-7 flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white p-4 text-sm"
@@ -79,6 +148,7 @@ export default function App() {
           <ShieldCheck size={18} className="text-pink-600" />
           How PinkyUp works
         </span>
+
         <ArrowRight size={16} />
       </button>
 
@@ -107,8 +177,10 @@ function Feature({
   return (
     <div className="flex gap-3">
       <Heart size={18} className="mt-1 shrink-0 text-pink-500" />
+
       <div>
         <h4 className="text-sm font-medium">{title}</h4>
+
         <p className="mt-1 text-xs leading-5 text-gray-500">
           {description}
         </p>
