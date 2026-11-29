@@ -15,10 +15,14 @@ export function extractGenericDOM(doc: Document): ExtractedProductData {
   const getAttribute = (selector: string, attribute: string) =>
     doc.querySelector(selector)?.getAttribute(attribute)?.trim() || undefined
 
-  addField(result, 'title',
-    getText('[itemprop="name"]', 'h1'), 'dom', 0.7)
+  addField(result, 'title', getProductTitle(doc), 'dom', 0.7)
   addField(result, 'brand',
     getText('[itemprop="brand"] [itemprop="name"]', '[itemprop="brand"]', '[class*="brand"]'),
+    'dom', 0.65)
+  addField(result, 'category',
+    getText('[itemprop="category"]', '[data-product-category]') ||
+      getAttribute('[itemprop="category"]', 'content') ||
+      getAttribute('[data-product-category]', 'data-product-category'),
     'dom', 0.65)
 
   const image = doc.querySelector<HTMLImageElement>(
@@ -61,9 +65,103 @@ export function extractGenericDOM(doc: Document): ExtractedProductData {
     break
   }
 
-  addField(result, 'size',
-    getText('[itemprop="size"]', '[class*="size"]'), 'dom', 0.55)
+  addField(result, 'size', getProductSize(doc), 'dom', 0.55)
   addField(result, 'productUrl',
     getAttribute('[itemprop="url"]', 'href'), 'dom', 0.55)
   return result
+}
+
+function getProductTitle(doc: Document): string | undefined {
+  const selectors = [
+    '[itemtype*="Product"] [itemprop="name"]',
+    '[data-product-title]',
+    'main [itemprop="name"]',
+    'article [itemprop="name"]',
+    'main h1',
+    'article h1',
+    'h1',
+  ]
+
+  for (const selector of selectors) {
+    for (const element of doc.querySelectorAll<HTMLElement>(selector)) {
+      if (isUnrelatedPageElement(element)) continue
+      const text = element.textContent?.trim().replace(/\s+/g, ' ')
+      if (text && isReliableProductTitle(text)) return text
+    }
+  }
+  const productTitleElements = doc.querySelectorAll<HTMLElement>('[class~="product-title"]')
+  if (productTitleElements.length === 1) {
+    const element = productTitleElements[0]
+    const text = element.textContent?.trim().replace(/\s+/g, ' ')
+    if (text && !isUnrelatedPageElement(element) && isReliableProductTitle(text)) {
+      return text
+    }
+  }
+  return undefined
+}
+
+function getProductSize(doc: Document): string | undefined {
+  const semanticSelectors = [
+    '[itemprop="size"]',
+    '[data-product-size]',
+  ]
+  for (const selector of semanticSelectors) {
+    for (const element of doc.querySelectorAll<HTMLElement>(selector)) {
+      const value =
+        element.getAttribute('content') ||
+        element.getAttribute('data-product-size') ||
+        element.textContent
+      const normalized = value?.trim().replace(/\s+/g, ' ')
+      if (
+        normalized &&
+        !isUnrelatedPageElement(element) &&
+        isReliableProductSize(normalized)
+      ) {
+        return normalized
+      }
+    }
+  }
+
+  const classSelectors = [
+    '[class~="product-size"]',
+    '[class~="product__size"]',
+    '[class~="size-value"]',
+  ]
+  for (const selector of classSelectors) {
+    const elements = doc.querySelectorAll<HTMLElement>(selector)
+    if (elements.length !== 1) continue
+    const element = elements[0]
+    const text = element.textContent?.trim().replace(/\s+/g, ' ')
+    if (text && !isUnrelatedPageElement(element) && isReliableProductSize(text)) {
+      return text
+    }
+  }
+  return undefined
+}
+
+function isUnrelatedPageElement(element: Element): boolean {
+  return Boolean(element.closest(
+    'nav, header, footer, aside, [role="dialog"], [role="alert"], [role="status"], [aria-live], [hidden], [aria-hidden="true"]',
+  ))
+}
+
+function isReliableProductTitle(value: string): boolean {
+  if (value.length < 3 || value.length > 240) return false
+  if (
+    /product summary presents key product information|keyboard shortcut|skip to (?:main )?content|use (?:the )?(?:arrow|tab|shift|alt|control|ctrl) keys? to navigate/i
+      .test(value)
+  ) {
+    return false
+  }
+  return !/^(?:adding to cart|added to cart|not added|product specifications|features\s*(?:&|and)\s*specs|item details|measurements|materials\s*(?:&|and)\s*care|search results|navigation|menu)[.!…]*$/i
+    .test(value)
+}
+
+function isReliableProductSize(value: string): boolean {
+  if (value.length > 100) return false
+  if (/keyboard shortcut|product summary|ship to|delivery address|we're showing you items/i.test(value)) {
+    return false
+  }
+  return /\d+(?:[.,]\d+)?\s*(?:fl\s*\.?\s*oz|millilit(?:er|re)s?|ml|lit(?:er|re)s?|l|kilograms?|kg|grams?|g|ounces?|oz|tablets?|capsules?|pieces?|pcs?|units?|count|ct)\b/i
+    .test(value)
 }

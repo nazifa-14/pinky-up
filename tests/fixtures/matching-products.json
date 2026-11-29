@@ -1,0 +1,81 @@
+{
+  "source": {
+    "title": "CeraVe Hydrating Facial Cleanser 236 ml",
+    "brand": "CeraVe",
+    "category": "skincare",
+    "size": "236 ml",
+    "price": 14.99,
+    "currency": "USD",
+    "ingredients": ["Water", "Glycerin", "Ceramides"],
+    "materials": ["Plastic bottle"],
+    "retailer": "Example retailer",
+    "productUrl": "https://example.test/cerave-cleanser"
+  },
+  "sameBrandCandidate": {
+    "title": "CeraVe Hydrating Facial Cleanser 237 ml",
+    "brand": "CeraVe",
+    "category": "skincare",
+    "size": "237 ml",
+    "price": 15.49,
+    "currency": "USD",
+    "ingredients": ["Water", "Glycerin", "Ceramides"],
+    "materials": ["Plastic bottle"],
+    "retailer": "Example retailer",
+    "productUrl": "https://example.test/cerave-cleanser-237"
+  },
+  "crossBrandCandidate": {
+    "title": "Cetaphil Hydrating Facial Cleanser 237 ml",
+    "brand": "Cetaphil",
+    "category": "skincare",
+    "size": "237 ml",
+    "price": 13.99,
+    "currency": "USD",
+    "retailer": "Example retailer",
+    "productUrl": "https://example.test/cetaphil-cleanser"
+  },
+  "wrongCategory": {
+    "title": "CeraVe Hydrating Body Wash 236 ml",
+    "brand": "CeraVe",
+    "category": "body-care",
+    "size": "236 ml",
+    "currency": "USD",
+    "retailer": "Example retailer",
+    "productUrl": "https://example.test/cerave-body-wash"
+  },
+  "wrongDimension": {
+    "title": "CeraVe Hydrating Facial Cleanser 100 g",
+    "brand": "CeraVe",
+    "category": "skincare",
+    "size": "100 g",
+    "currency": "USD",
+    "retailer": "Example retailer",
+    "productUrl": "https://example.test/cerave-cleanser-100g"
+  },
+  "farQuantity": {
+    "title": "CeraVe Hydrating Facial Cleanser 1 L",
+    "brand": "CeraVe",
+    "category": "skincare",
+    "size": "1 L",
+    "currency": "USD",
+    "retailer": "Example retailer",
+    "productUrl": "https://example.test/cerave-cleanser-1l"
+  },
+  "differentCurrency": {
+    "title": "CeraVe Hydrating Facial Cleanser 236 ml",
+    "brand": "CeraVe",
+    "category": "skincare",
+    "size": "236 ml",
+    "currency": "CAD",
+    "retailer": "Example retailer",
+    "productUrl": "https://example.test/cerave-cleanser-ca"
+  },
+  "wrongBrand": {
+    "title": "Cetaphil Gentle Skin Cleanser 236 ml",
+    "brand": "Cetaphil",
+    "category": "skincare",
+    "size": "236 ml",
+    "currency": "USD",
+    "retailer": "Example retailer",
+    "productUrl": "https://example.test/cetaphil-cleanser-236"
+  }
+}

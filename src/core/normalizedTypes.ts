@@ -6,6 +6,7 @@ export type ProductCategory =
   | 'haircare'
   | 'body-care'
   | 'personal-care'
+  | 'deodorant'
   | 'unknown'
 
 export type QuantityDimension = 'volume' | 'mass' | 'count'

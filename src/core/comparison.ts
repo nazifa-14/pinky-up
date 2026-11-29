@@ -138,7 +138,7 @@ export function calculateUnitPrice(product: NormalizedProduct): UnitPriceResult 
   }
 }
 
-function isKnownCurrencyCode(currency: string): boolean {
+export function isKnownCurrencyCode(currency: string): boolean {
   if (!/^[A-Z]{3}$/.test(currency)) return false
   const intl = Intl as typeof Intl & {
     supportedValuesOf?: (key: 'currency') => string[]

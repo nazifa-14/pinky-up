@@ -21,6 +21,7 @@ export function extractJsonLdData(doc: Document): ExtractedProductData {
 
       addField(result, 'title', product.name, 'jsonld', 0.95)
       addField(result, 'brand', getName(product.brand), 'jsonld', 0.9)
+      addField(result, 'category', getCategory(product.category), 'jsonld', 0.85)
       addField(result, 'currency', currency, 'jsonld', 0.95)
 
       const parsedPrice = parsePrice(
@@ -69,6 +70,20 @@ function isRecord(value: unknown): value is Record<string, any> {
 function getName(value: unknown): string | undefined {
   if (typeof value === 'string') return value
   if (isRecord(value) && typeof value.name === 'string') return value.name
+  return undefined
+}
+
+function getCategory(value: unknown): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined
+  if (Array.isArray(value)) {
+    const categories = value
+      .map(getCategory)
+      .filter((category): category is string => Boolean(category))
+    return categories[categories.length - 1]
+  }
+  if (isRecord(value) && typeof value.name === 'string') {
+    return value.name.trim() || undefined
+  }
   return undefined
 }
 

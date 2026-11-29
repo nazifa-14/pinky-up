@@ -19,6 +19,13 @@ export function extractMetaTags(doc: Document): ExtractedProductData {
   addField(result, 'brand',
     getContent('meta[property="product:brand"]', 'meta[name="brand"]'),
     'meta', 0.75)
+  addField(result, 'category',
+    getContent(
+      'meta[property="product:category"]',
+      'meta[name="category"]',
+      'meta[property="category"]',
+    ),
+    'meta', 0.75)
   addField(result, 'imageUrl',
     getContent('meta[property="og:image"]', 'meta[name="twitter:image"]'),
     'meta', 0.8)

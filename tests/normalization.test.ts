@@ -69,6 +69,10 @@ describe('product normalization', () => {
     }
     expect(normalizeProduct(product({ title: 'Moisturizing face cream' }))
       .category.value).toBe('unknown')
+    expect(normalizeProduct(product({ title: 'Deodorant stick for men' }))
+      .category.value).toBe('unknown')
+    expect(normalizeProduct(product({ category: 'Antiperspirants' }))
+      .category.value).toBe('deodorant')
     expect(compareCategories(
       withRaw({ category: 'Skin Care' }).category,
       withRaw({ category: 'skincare' }).category,
@@ -76,6 +80,10 @@ describe('product normalization', () => {
     expect(compareCategories(
       withRaw({ category: 'skincare' }).category,
       withRaw({ category: 'fragrance' }).category,
+    ).state).toBe('mismatch')
+    expect(compareCategories(
+      withRaw({ category: 'Deodorants & Antiperspirants' }).category,
+      withRaw({ category: 'Personal Care' }).category,
     ).state).toBe('mismatch')
     expect(compareCategories(withRaw().category, undefined).state).toBe('unknown')
   })

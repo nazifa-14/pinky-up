@@ -28,10 +28,20 @@ const categoryAliases: Record<string, ProductCategory> = {
   'hair care': 'haircare',
   shampoo: 'haircare',
   conditioner: 'haircare',
+  serum: 'skincare',
+  serums: 'skincare',
+  face: 'skincare',
+  'treatments masks': 'skincare',
   'body care': 'body-care',
   bodycare: 'body-care',
   'personal care': 'personal-care',
   personalcare: 'personal-care',
+  deodorant: 'deodorant',
+  deodorants: 'deodorant',
+  antiperspirant: 'deodorant',
+  antiperspirants: 'deodorant',
+  'deodorants antiperspirants': 'deodorant',
+  'deodorant antiperspirant': 'deodorant',
 }
 
 const volumeUnits: Record<string, number> = {

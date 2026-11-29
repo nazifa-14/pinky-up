@@ -53,8 +53,9 @@ established prices; a bare `$` is not treated as USD.
 
 The manifest matches HTTP and HTTPS pages so universal extraction can run
 without a retailer-specific adapter. The registered Amazon adapter is currently
-validated against a local product-page fixture; live retailer pages have not
-been tested.
+validated against local fixtures, and its product/search page structures have
+been inspected on live Amazon pages. A full live extension search remains
+subject to Amazon access checks and page changes.
 
 Run the extraction tests with `npm test`.
 
@@ -75,6 +76,42 @@ calculation requires an actual product price, an explicit supported currency
 code, and a known quantity; starting prices and currency symbols alone are not
 used. These utilities do not perform product matching or produce a final
 comparability verdict.
+
+Explicit category values may come from structured data, category metadata,
+semantic DOM markup, or the Amazon breadcrumb trail. Known deodorant and
+antiperspirant labels share a dedicated category; product titles alone are not
+used to assign one.
+
+## Rules-Based Matching
+
+The matching core generates original, neutral, and (when gender-marked) flipped
+queries, then calls retailer adapters that implement the optional
+`searchProducts` capability. Returned products are normalized, hard-filtered,
+and ranked with Fuse.js title search, token overlap, and configured attribute
+weights. Hard filters always take precedence over scores. Same-brand twin mode
+is the default; cross-brand equivalents require explicit enablement and are
+marked ineligible for same-brand receipt totals.
+
+`matchingConfig.ts` centralizes score thresholds, evidence requirements,
+quantity ratio bounds, near-tie handling, and top-K limits. These values are
+initial hypotheses, not validated scientific thresholds. Comparability is a
+separate evaluation with known attributes weighted and renormalized; unknown
+attributes are reported but do not add evidence.
+
+The Amazon adapter implements same-origin product search for Amazon.com and
+parses up to ten result cards per generated query. Blocked, unavailable, and
+empty responses are surfaced separately; retailers without a search adapter
+are reported as unsupported rather than as an empty match result. Search-result
+parsing and workflow integration are fixture-tested; live extension discovery
+may still be limited by Amazon's bot checks or page changes. Other retailers
+need their own search adapter before candidate discovery is available for
+those sites.
+
+Search results exclude the source by product identifier when available, then
+by normalized product URL. The panel separates match strength from the
+comparability verdict, consolidates attribute explanations, and identifies
+conflicting extracted fields with their chosen/alternative sources and
+confidence.
 
 ## Documentation
 

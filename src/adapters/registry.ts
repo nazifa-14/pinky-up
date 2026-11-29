@@ -1,5 +1,5 @@
 import { amazonAdapter } from './amazon'
-import type { RetailerAdapter } from './types'
+import type { CandidateSearchAdapter, RetailerAdapter } from './types'
 
 const adapters: RetailerAdapter[] = [amazonAdapter]
 
@@ -17,4 +17,21 @@ export function getAdapterForUrl(url: string): RetailerAdapter | undefined {
       return hostname === normalizedDomain || hostname.endsWith(`.${normalizedDomain}`)
     }),
   )
+}
+
+export function getCandidateSearchAdapters(): CandidateSearchAdapter[] {
+  return adapters.filter(
+    (adapter): adapter is RetailerAdapter & CandidateSearchAdapter =>
+      typeof adapter.searchProducts === 'function',
+  )
+}
+
+export function getCandidateSearchAdaptersForUrl(
+  url?: string,
+): CandidateSearchAdapter[] {
+  if (!url) return []
+  const adapter = getAdapterForUrl(url)
+  return adapter?.searchProducts
+    ? [adapter as RetailerAdapter & CandidateSearchAdapter]
+    : []
 }

@@ -25,6 +25,8 @@
     { "input": "Hair Care", "expected": "haircare" },
     { "input": "body-care", "expected": "body-care" },
     { "input": "Personal Care", "expected": "personal-care" },
+    { "input": "Serums", "expected": "skincare" },
+    { "input": "Deodorants & Antiperspirants", "expected": "deodorant" },
     { "input": "Makeup and Beauty", "expected": "unknown" }
   ],
   "quantities": [

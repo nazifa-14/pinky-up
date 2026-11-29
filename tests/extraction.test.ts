@@ -3,14 +3,19 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
-import { amazonAdapter } from '../src/adapters/amazon'
+import { amazonAdapter, parseAmazonSearchResults } from '../src/adapters/amazon'
 import { getAdapterForUrl } from '../src/adapters/registry'
 import { extractGenericDOM } from '../src/content/extractors/genericDOM'
 import { extractJsonLdData } from '../src/content/extractors/jsonLd'
 import { extractMetaTags } from '../src/content/extractors/metaTags'
 import { parsePrice } from '../src/content/extractors/priceParser'
+import { compareCategories } from '../src/core/comparison'
 import { extractProductFromPage } from '../src/core/extractionCoordinator'
+import { rankCandidates } from '../src/core/findCandidates'
 import { mergeExtractedData } from '../src/core/mergeExtractedData'
+import { normalizeProduct } from '../src/core/normalizeProduct'
+import { discoverCandidateProducts } from '../src/core/findCandidates'
+import { runProductMatching } from '../src/core/matchingWorkflow'
 import type { ExtractedProductData, FieldValue } from '../src/core/types'
 
 function fixture(name: string): Document {
@@ -50,6 +55,43 @@ describe('universal extractors', () => {
     expect(extracted.brand?.value).toBe('Generic Brand')
     expect(extracted.price?.value).toBe(12.5)
     expect(extracted.currency?.value).toBe('GBP')
+  })
+
+  it('extracts explicit category values without inferring them from titles', () => {
+    const jsonLdDoc = new DOMParser().parseFromString(
+      '<script type="application/ld+json">{"@type":"Product","name":"Example","category":["Beauty","Deodorants & Antiperspirants"]}</script>',
+      'text/html',
+    )
+    expect(extractJsonLdData(jsonLdDoc).category).toMatchObject({
+      value: 'Deodorants & Antiperspirants',
+      source: 'jsonld',
+    })
+
+    const metaDoc = new DOMParser().parseFromString(
+      '<meta property="product:category" content="Deodorant">',
+      'text/html',
+    )
+    expect(extractMetaTags(metaDoc).category).toMatchObject({
+      value: 'Deodorant',
+      source: 'meta',
+    })
+
+    const domDoc = new DOMParser().parseFromString(
+      '<span itemprop="category">Deodorants &amp; Antiperspirants</span>',
+      'text/html',
+    )
+    expect(extractGenericDOM(domDoc).category).toMatchObject({
+      value: 'Deodorants & Antiperspirants',
+      source: 'dom',
+    })
+  })
+
+  it('extracts a generic size only from explicit product-size markup', () => {
+    const doc = new DOMParser().parseFromString(
+      '<main><span itemprop="size">2.65 oz</span><p class="a-size-base">Delivery address information</p></main>',
+      'text/html',
+    )
+    expect(extractGenericDOM(doc).size?.value).toBe('2.65 oz')
   })
 })
 
@@ -105,10 +147,120 @@ describe('retailer adapter and merge behavior', () => {
     const extracted = amazonAdapter.extract(fixture('product-amazon.html'))
     expect(extracted.title?.value).toBe('Amazon Lotion 250 ml')
     expect(extracted.brand?.value).toBe('Amazon Basics')
+    expect(extracted.category?.value).toBe('Deodorants & Antiperspirants')
+    expect(extracted.category?.source).toBe('adapter')
     expect(extracted.price?.value).toBe(8.49)
     expect(extracted.currency?.value).toBe('$')
     expect(extracted.asin?.value).toBe('B000000001')
     expect(extracted.title?.source).toBe('adapter')
+  })
+
+  it('extracts Native source identity and leaf breadcrumb without using the accessibility heading', () => {
+    const html = readFileSync(
+      resolve(process.cwd(), 'tests', 'fixtures', 'amazon-native-deodorant.html'),
+      'utf8',
+    )
+    const doc = new JSDOM(html, {
+      url: 'https://www.amazon.com/dp/B07GB3NVN1',
+    }).window.document
+    const product = extractProductFromPage(doc)
+
+    expect(product.asin).toBe('B07GB3NVN1')
+    expect(product.provenance.asin).toEqual({ source: 'adapter', confidence: 0.95 })
+    expect(product.title)
+      .toBe('Native Aluminum-Free Deodorant for Women & Men, Coconut & Vanilla, 2.65oz')
+    expect(extractGenericDOM(doc).title?.value).toBe(product.title)
+    expect(extractGenericDOM(doc).size).toBeUndefined()
+    expect(product.size).toBe('2.65 Ounce (Pack of 1)')
+    expect(product.provenance.size).toEqual({ source: 'adapter', confidence: 0.85 })
+    expect(product.category).toBe('Deodorant')
+    expect(product.provenance.category).toEqual({ source: 'adapter', confidence: 0.82 })
+    const sourceCategory = normalizeProduct(product).category
+    expect(sourceCategory.value).toBe('deodorant')
+    expect(compareCategories(sourceCategory, normalizeProduct({
+      category: 'deodorant',
+    }).category)).toEqual({ state: 'match' })
+    expect(compareCategories(sourceCategory, normalizeProduct({
+      category: 'skincare',
+    }).category)).toEqual({ state: 'mismatch' })
+    const categoryCandidate = {
+      title: product.title,
+      brand: 'Native',
+      category: 'Deodorant',
+      size: '2.65 oz',
+    }
+    const matching = rankCandidates(normalizeProduct(product), [categoryCandidate])
+    expect(matching.candidates[0].reasons).toContain('category-matches')
+    const mismatching = rankCandidates(normalizeProduct(product), [{
+      ...categoryCandidate,
+      category: 'skincare',
+    }])
+    expect(mismatching.rejected[0].reasons).toContain('category-mismatch')
+    expect(product.conflicts).toEqual([])
+  })
+
+  it('supports Amazon breadcrumbs whose labels are spans instead of links', () => {
+    const doc = new DOMParser().parseFromString(
+      '<div id="wayfinding-breadcrumbs_feature_div"><ul><li><span>Deodorants &amp; Antiperspirants</span></li><li><span>›</span></li><li><span>Deodorant</span></li></ul></div>',
+      'text/html',
+    )
+    expect(amazonAdapter.extract(doc).category).toMatchObject({
+      value: 'Deodorant',
+      source: 'adapter',
+      confidence: 0.82,
+    })
+  })
+
+  it('excludes the extracted Native ASIN from its duplicate Amazon search card before ranking', async () => {
+    const sourceHtml = readFileSync(
+      resolve(process.cwd(), 'tests', 'fixtures', 'amazon-native-deodorant.html'),
+      'utf8',
+    )
+    const source = extractProductFromPage(new JSDOM(sourceHtml, {
+      url: 'https://www.amazon.com/dp/B07GB3NVN1',
+    }).window.document)
+    const searchHtml = readFileSync(
+      resolve(process.cwd(), 'tests', 'fixtures', 'amazon-native-search-result.html'),
+      'utf8',
+    )
+    const searchResults = parseAmazonSearchResults(
+      new JSDOM(searchHtml).window.document,
+      { productUrl: source.productUrl },
+    )
+    const adapters = [{
+      id: 'fixture-amazon',
+      name: 'Amazon fixture',
+      searchProducts: async () => searchResults,
+    }]
+    const normalizedSource = normalizeProduct(source)
+
+    expect(normalizedSource.raw.asin).toBe('B07GB3NVN1')
+    expect(searchResults[0].asin).toBe('B07GB3NVN1')
+    const discovery = await discoverCandidateProducts(normalizedSource, { adapters })
+    expect(discovery.candidates).toEqual([])
+
+    const result = await runProductMatching(source, { adapters })
+    expect(result.sameBrand).toEqual([])
+    expect(result.sameBrandNoTwinFound).toBe(true)
+
+    const pageUrlSource = {
+      ...source,
+      productUrl: 'https://www.amazon.com/dp/B0VARIANT1/ref=detail',
+    }
+    const resultForPageIdentifier = await discoverCandidateProducts(
+      normalizeProduct(pageUrlSource),
+      {
+        adapters: [{
+          ...adapters[0],
+          searchProducts: async () => [{
+            ...searchResults[0],
+            asin: 'B0VARIANT1',
+            productUrl: 'https://www.amazon.com/dp/B0VARIANT1',
+          }],
+        }],
+      },
+    )
+    expect(resultForPageIdentifier.candidates).toEqual([])
   })
 
   it('extracts Amazon desktop price when the variation selector is absent', () => {
@@ -182,11 +334,53 @@ describe('retailer adapter and merge behavior', () => {
     expect(merged.conflicts).toHaveLength(1)
     expect(merged.conflicts?.[0].field).toBe('title')
     expect(merged.conflicts?.[0].alternatives[0].value).toBe('Different title')
+    expect(merged.conflicts?.[0].chosen).toEqual({
+      value: 'Preferred title',
+      source: 'jsonld',
+      confidence: 0.9,
+    })
+
+    expect(merged.conflicts?.[0].alternatives[0]).toEqual({
+      value: 'Different title',
+      source: 'dom',
+      confidence: 1,
+    })
     expect(merged.startingPrice).toBe(9)
     expect(merged.provenance?.startingPrice).toEqual({
       source: 'adapter',
       confidence: 0.95,
     })
+  })
+
+  it('does not report a conflict for a shortened title that preserves the same product terms', () => {
+    const fullTitle =
+      'Native Aluminum-Free Deodorant for Women & Men, Coconut & Vanilla, 2.65oz'
+    const merged = mergeExtractedData([
+      { title: candidate('Native Deodorant', 'dom', 0.7) },
+      { title: candidate(fullTitle, 'adapter', 0.98) },
+    ])
+
+    expect(merged.title).toBe(fullTitle)
+    expect(merged.provenance?.title).toEqual({ source: 'adapter', confidence: 0.98 })
+    expect(merged.conflicts).toEqual([])
+  })
+
+  it('keeps title conflicts when an explicit quantity differs', () => {
+    const merged = mergeExtractedData([
+      { title: candidate('Native Deodorant 2.65 oz', 'dom', 0.7) },
+      {
+        title: candidate(
+          'Native Aluminum-Free Deodorant for Women & Men, Coconut & Vanilla, 2.65 fl oz',
+          'adapter',
+          0.98,
+        ),
+      },
+    ])
+
+    expect(merged.conflicts).toHaveLength(1)
+    expect(merged.conflicts?.[0].field).toBe('title')
+    expect(merged.conflicts?.[0].alternatives[0].value)
+      .toBe('Native Deodorant 2.65 oz')
   })
 
   it('returns a useful partial product when only generic page data exists', () => {
