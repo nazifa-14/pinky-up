@@ -36,7 +36,27 @@ npm run build
 
 - `src/popup/` - Extension popup UI
 - `src/content/` - Content scripts
+- `src/content/extractors/` - Retailer-independent page extractors
+- `src/adapters/` - Retailer adapter interface, registry, and Amazon adapter
+- `src/core/` - Product types, extraction coordination, and source merging
+- `src/sidepanel/` - Product detection UI
 - `manifest.config.ts` - Chrome extension manifest configuration
+
+## Product Extraction
+
+The content script runs JSON-LD, metadata, and generic DOM extractors on HTTP(S)
+pages, then applies a matching retailer adapter. Merged product fields retain
+their source and confidence; differing values are reported as conflicts, and
+missing fields remain optional. Price parsing rejects uncontextualized numbers,
+recognizes currency codes and symbols, and keeps starting prices distinct from
+established prices; a bare `$` is not treated as USD.
+
+The manifest matches HTTP and HTTPS pages so universal extraction can run
+without a retailer-specific adapter. The registered Amazon adapter is currently
+validated against a local product-page fixture; live retailer pages have not
+been tested.
+
+Run the extraction tests with `npm test`.
 
 ## Documentation
 

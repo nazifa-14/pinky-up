@@ -3,6 +3,7 @@
 
 import { useState, useEffect } from 'react'
 import type { Product } from '../core/types'
+import { logProductPriceTrace } from '../core/priceTrace'
 import {
   Heart,
   Search,
@@ -18,6 +19,7 @@ export default function App() {
   useEffect(() => {
     // Get previously saved product
     chrome.storage.local.get('currentProduct', (result) => {
+      logProductPriceTrace('sidepanel.storage.read', result.currentProduct)
       setProduct(result.currentProduct || null)
     })
 
@@ -26,6 +28,7 @@ export default function App() {
       changes: { [key: string]: chrome.storage.StorageChange }
     ) => {
       if (changes.currentProduct) {
+        logProductPriceTrace('sidepanel.storage.changed', changes.currentProduct.newValue)
         setProduct(changes.currentProduct.newValue || null)
       }
     }
@@ -37,6 +40,10 @@ export default function App() {
       chrome.storage.onChanged.removeListener(handleStorageChange)
     }
   }, [])
+
+  useEffect(() => {
+    logProductPriceTrace('sidepanel.render', product)
+  }, [product])
 
   return (
     <main className="min-h-screen bg-[#fffafc] p-5 text-[#29232b]">
@@ -71,7 +78,10 @@ export default function App() {
 
         {/* Detected product */}
         <div className="mt-5 rounded-xl bg-pink-50 p-4">
-          {product?.title ? (
+          {product && (
+            product.title || product.brand || product.price != null ||
+            product.imageUrl || product.asin || product.size
+          ) ? (
             <div>
               <p className="text-sm font-semibold text-green-700">
                 Product detected!
@@ -80,13 +90,13 @@ export default function App() {
               {product.imageUrl && (
                 <img
                   src={product.imageUrl}
-                  alt={product.title}
+                  alt={product.title || 'Detected product'}
                   className="mt-3 h-24 w-24 rounded-lg object-contain"
                 />
               )}
 
               <h3 className="mt-3 font-medium">
-                {product.title}
+                {product.title || 'Product details'}
               </h3>
 
               <p className="mt-1 text-sm text-gray-600">
@@ -95,13 +105,21 @@ export default function App() {
 
               <p className="mt-2 font-semibold">
                 {product.price != null
-                  ? `${product.currency || ''} ${product.price}`
+                  ? formatPrice(product.currency, product.price)
+                  : product.startingPrice != null
+                    ? `From ${formatPrice(product.startingCurrency, product.startingPrice)}`
                   : 'Price unavailable'}
               </p>
 
               <p className="mt-1 text-xs text-gray-500">
                 {product.size || 'Size unavailable'}
               </p>
+
+              {product.conflicts?.length ? (
+                <p className="mt-2 text-xs text-amber-700">
+                  Some product details differ between page sources.
+                </p>
+              ) : null}
             </div>
           ) : (
             <div>
@@ -165,6 +183,14 @@ export default function App() {
       </footer>
     </main>
   )
+}
+
+function formatPrice(currency: string | undefined, price: number): string {
+  if (currency && /^[€£₹₩₽₺₫¥$]+$/.test(currency)) {
+    const amount = currency === '$' ? price.toFixed(2) : String(price)
+    return `${currency}${amount}`
+  }
+  return [currency, price].filter(Boolean).join(' ')
 }
 
 function Feature({

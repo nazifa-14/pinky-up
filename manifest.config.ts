@@ -16,10 +16,6 @@ export default defineManifest({
     'storage',
   ],
 
-  host_permissions: [
-    'https://www.amazon.com/*',
-  ],
-
   background: {
     service_worker: 'src/background/service-worker.ts',
     type: 'module',
@@ -33,7 +29,7 @@ export default defineManifest({
 
   content_scripts: [{
     js: ['src/content/main.tsx'],
-    matches: ['https://www.amazon.com/*'],
+    matches: ['http://*/*', 'https://*/*'],
     run_at: 'document_idle',
   }],
 })

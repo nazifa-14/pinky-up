@@ -1,3 +1,5 @@
+import { logProductPriceTrace } from '../core/priceTrace'
+
 console.log('[PinkyUp] Background service worker started.'); //to know that background service has started working
 
 chrome.sidePanel //accesses chrome built in side panel API
@@ -12,10 +14,12 @@ chrome.sidePanel //accesses chrome built in side panel API
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'PRODUCT_DETECTED') {
+    logProductPriceTrace('background.message.received', message.product)
     chrome.storage.local.set({
       currentProduct: message.product ?? null,
     })
     .then(() => {
+      logProductPriceTrace('background.storage.saved', message.product)
       sendResponse({ success: true })
     })
     .catch((error) => {

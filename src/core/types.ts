@@ -1,25 +1,45 @@
-//before web extension extracts information from a website product page
-//it needs to know what information to extract from the product page
-//this file defines the types of information that can be extracted from a product page (TypeScript interface)
+export type ExtractionSource = 'jsonld' | 'meta' | 'dom' | 'adapter'
 
-export interface Product {
-    retailer: string
-    title: string
-    brand?: string
-
-    price?: number
-    currency?: string
-
-    size?: string
-    quantity?: number
-    quantityUnit?: string
-
-    ingredients?: string[]
-    materials?: string[]
-
-    imageUrl?: string
-    productUrl: string
-    asin?: string
+export interface ProductFields {
+  retailer?: string
+  title?: string
+  brand?: string
+  price?: number
+  currency?: string
+  startingPrice?: number
+  startingCurrency?: string
+  size?: string
+  quantity?: number
+  quantityUnit?: string
+  ingredients?: string[]
+  materials?: string[]
+  imageUrl?: string
+  productUrl?: string
+  asin?: string
 }
-// ? means optional property
 
+export type ProductField = keyof ProductFields
+
+export interface FieldProvenance {
+  source: ExtractionSource
+  confidence: number
+}
+
+export interface FieldValue<T = unknown> extends FieldProvenance {
+  value: T
+}
+
+export type ExtractedProductData = Partial<
+  Record<ProductField, FieldValue>
+>
+
+export interface ProductConflict {
+  field: ProductField
+  chosen: FieldValue
+  alternatives: FieldValue[]
+}
+
+export interface Product extends ProductFields {
+  provenance: Partial<Record<ProductField, FieldProvenance>>
+  conflicts: ProductConflict[]
+}
