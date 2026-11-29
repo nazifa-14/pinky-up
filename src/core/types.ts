@@ -4,6 +4,7 @@ export interface ProductFields {
   retailer?: string
   title?: string
   brand?: string
+  category?: string
   price?: number
   currency?: string
   startingPrice?: number

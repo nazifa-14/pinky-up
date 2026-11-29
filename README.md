@@ -58,6 +58,24 @@ been tested.
 
 Run the extraction tests with `npm test`.
 
+## Product Normalization and Comparisons
+
+`normalizeProduct` returns normalized title, brand, explicit category, quantity,
+ingredient, and material values alongside a read-only reference to the original
+product and field provenance. It does not infer a category from a title or map
+ingredient synonyms. Quantities retain their raw representation and normalize
+volume to ml, mass to g, and count to individual units; US fluid ounces and
+weight ounces remain separate dimensions. Multipacks expose individual and
+total amounts. Quantity comparison uses the written measurement precision to
+account for rounding after compatible-unit conversion, with a small relative
+cap so large-unit rounding cannot make materially different sizes compare equal.
+
+Core attribute comparisons return `match`, `mismatch`, or `unknown`. Unit-price
+calculation requires an actual product price, an explicit supported currency
+code, and a known quantity; starting prices and currency symbols alone are not
+used. These utilities do not perform product matching or produce a final
+comparability verdict.
+
 ## Documentation
 
 - [React Documentation](https://reactjs.org/)

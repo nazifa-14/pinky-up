@@ -1,0 +1,55 @@
+{
+  "titles": [
+    {
+      "input": "  THE   Ordinary — Glycolic Acid 7% Toning Solution (Alcohol-Free) 240 mL™ ",
+      "expected": "the ordinary glycolic acid 7% toning solution alcohol free 240 ml"
+    },
+    {
+      "input": "Men's Hydrating Gel + SPF 30",
+      "expected": "men s hydrating gel + spf 30"
+    }
+  ],
+  "brands": [
+    {
+      "input": "  L'Oréal   Paris ",
+      "expected": "loréal paris"
+    },
+    {
+      "input": "M.A.C",
+      "expected": "mac"
+    }
+  ],
+  "categories": [
+    { "input": "Skin Care", "expected": "skincare" },
+    { "input": "Fragrances", "expected": "fragrance" },
+    { "input": "Hair Care", "expected": "haircare" },
+    { "input": "body-care", "expected": "body-care" },
+    { "input": "Personal Care", "expected": "personal-care" },
+    { "input": "Makeup and Beauty", "expected": "unknown" }
+  ],
+  "quantities": [
+    { "input": "30 ml", "dimension": "volume", "individual": 30, "total": 30, "unit": "ml", "packCount": 1 },
+    { "input": "1.01 fl oz", "dimension": "volume", "individual": 29.8692648581, "total": 29.8692648581, "unit": "ml", "packCount": 1 },
+    { "input": "0.5 L", "dimension": "volume", "individual": 500, "total": 500, "unit": "ml", "packCount": 1 },
+    { "input": "1,000 ml", "dimension": "volume", "individual": 1000, "total": 1000, "unit": "ml", "packCount": 1 },
+    { "input": "1,01 L", "dimension": "volume", "individual": 1010, "total": 1010, "unit": "ml", "packCount": 1 },
+    { "input": "2 x 30 ml", "dimension": "volume", "individual": 30, "total": 60, "unit": "ml", "packCount": 2 },
+    { "input": "30 ml (Pack of 3)", "dimension": "volume", "individual": 30, "total": 90, "unit": "ml", "packCount": 3 },
+    { "input": "100 g", "dimension": "mass", "individual": 100, "total": 100, "unit": "g", "packCount": 1 },
+    { "input": "2 kg", "dimension": "mass", "individual": 2000, "total": 2000, "unit": "g", "packCount": 1 },
+    { "input": "1 oz", "dimension": "mass", "individual": 28.349523125, "total": 28.349523125, "unit": "g", "packCount": 1 },
+    { "input": "30 tablets", "dimension": "count", "individual": 30, "total": 30, "unit": "count", "packCount": 1 },
+    { "input": "12 pieces", "dimension": "count", "individual": 12, "total": 12, "unit": "count", "packCount": 1 }
+  ],
+  "ingredients": [
+    " Water, Glycerin ",
+    "water",
+    "1,2-Hexanediol",
+    "1-2 Hexanediol"
+  ],
+  "materials": [
+    "Cotton, Polyester",
+    " cotton ",
+    "Elastane"
+  ]
+}

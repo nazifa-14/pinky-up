@@ -17,7 +17,7 @@ export function mergeExtractedData(
   extractions: ExtractedProductData[],
 ): Partial<Product> {
   const fields: ProductField[] = [
-    'retailer', 'title', 'brand', 'price', 'currency',
+    'retailer', 'title', 'brand', 'category', 'price', 'currency',
     'startingPrice', 'startingCurrency', 'size',
     'quantity', 'quantityUnit', 'ingredients', 'materials',
     'imageUrl', 'productUrl', 'asin',
