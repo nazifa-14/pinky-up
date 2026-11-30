@@ -1,0 +1,127 @@
+[
+  {
+    "name": "exact_same_product",
+    "source": {
+      "title": "CeraVe Hydrating Facial Cleanser 236ml",
+      "brand": "CeraVe",
+      "category": "skincare",
+      "quantity_ml": 236,
+      "quantity_unit": "ml",
+      "pack_count": 1,
+      "ingredients": ["water", "glycerin", "ceramide np"],
+      "formulation": "lotion",
+      "packaging": "pump"
+    },
+    "candidate": {
+      "title": "CeraVe Hydrating Facial Cleanser 236ml",
+      "brand": "by CeraVe",
+      "category": "skincare",
+      "quantity_ml": 236,
+      "quantity_unit": "ml",
+      "pack_count": 1,
+      "ingredients": ["water", "glycerin", "ceramide np"],
+      "formulation": "Lotion",
+      "packaging": "Pump"
+    }
+  },
+  {
+    "name": "brand_variant_different_size",
+    "source": {
+      "title": "Neutrogena Hydro Boost Water Gel 50ml",
+      "brand": "Neutrogena Official Store",
+      "category": "skincare",
+      "quantity_ml": 50,
+      "quantity_unit": "ml",
+      "pack_count": 1,
+      "ingredients": ["water", "hyaluronic acid", "glycerin"],
+      "formulation": "gel",
+      "packaging": "jar"
+    },
+    "candidate": {
+      "title": "Neutrogena Hydro Boost Water Gel 100ml",
+      "brand": "Neutrogena Inc.",
+      "category": "skincare",
+      "quantity_ml": 100,
+      "quantity_unit": "ml",
+      "pack_count": 1,
+      "ingredients": ["water", "hyaluronic acid"],
+      "formulation": "gel",
+      "packaging": "jar"
+    }
+  },
+  {
+    "name": "cross_brand_different_category",
+    "source": {
+      "title": "Olay Regenerist Cream 50ml",
+      "brand": "Olay",
+      "category": "skincare",
+      "quantity_ml": 50,
+      "quantity_unit": "ml",
+      "pack_count": 1,
+      "ingredients": ["water", "niacinamide"],
+      "formulation": "cream",
+      "packaging": "jar"
+    },
+    "candidate": {
+      "title": "Nivea Soft Body Lotion 200ml",
+      "brand": "Nivea",
+      "category": "body-care",
+      "quantity_ml": 200,
+      "quantity_unit": "ml",
+      "pack_count": 1,
+      "ingredients": ["water", "glycerin"],
+      "formulation": "lotion",
+      "packaging": "bottle"
+    }
+  },
+  {
+    "name": "multipack_vs_single",
+    "source": {
+      "title": "Cetaphil Gentle Skin Cleanser 250ml",
+      "brand": "Cetaphil",
+      "category": "skincare",
+      "quantity_ml": 250,
+      "quantity_unit": "ml",
+      "pack_count": 1,
+      "ingredients": ["water", "glycerin"],
+      "formulation": "lotion",
+      "packaging": "bottle"
+    },
+    "candidate": {
+      "title": "Cetaphil Gentle Skin Cleanser 250ml 2 Pack",
+      "brand": "Cetaphil",
+      "category": "skincare",
+      "quantity_ml": 500,
+      "quantity_unit": "ml",
+      "pack_count": 2,
+      "ingredients": ["water", "glycerin"],
+      "formulation": "lotion",
+      "packaging": "bottle"
+    }
+  },
+  {
+    "name": "missing_fields_unknown_category",
+    "source": {
+      "title": "Mystery Serum",
+      "brand": null,
+      "category": "unknown",
+      "quantity_ml": null,
+      "quantity_unit": null,
+      "pack_count": 1,
+      "ingredients": [],
+      "formulation": null,
+      "packaging": null
+    },
+    "candidate": {
+      "title": "Mystery Serum 30ml",
+      "brand": "UnknownBrand",
+      "category": "unknown",
+      "quantity_ml": 30,
+      "quantity_unit": "ml",
+      "pack_count": 1,
+      "ingredients": ["water"],
+      "formulation": "serum",
+      "packaging": "bottle"
+    }
+  }
+]

@@ -92,6 +92,16 @@ def main() -> None:
             fmr = (ml_pred[different_mask] == 1).mean()
             print(f"False-match rate: {fmr:.4f}")
 
+        # Hybrid (combiner): rules=0 cannot be overridden by ML
+        hybrid_pred = np.where(rules_pred == 0, 0, ml_pred)
+        print(f"\n=== {tag}Hybrid (combiner) ===")
+        print(classification_report(y, hybrid_pred, target_names=["different", "same/variant"]))
+        if different_mask.sum() > 0:
+            rules_fmr = (rules_pred[different_mask] == 1).mean()
+            hybrid_fmr = (hybrid_pred[different_mask] == 1).mean()
+            print(f"Rules false-match rate:  {rules_fmr:.4f}")
+            print(f"Hybrid false-match rate: {hybrid_fmr:.4f}")
+
 
 if __name__ == "__main__":
     main()

@@ -20,6 +20,10 @@ import type {
 } from '../core/matchingWorkflow'
 import type { Product } from '../core/types'
 import type { CombinedMatchAssessment } from '../ml/combiner'
+import {
+  exportAnonymizedFeedbackJson,
+  triggerFeedbackDownload,
+} from '../ml/feedbackLog'
 import ProductImage from './ProductImage'
 import {
   formatLabel,
@@ -138,6 +142,15 @@ export default function CompareView({
             {mlAssessment.disagreementNote && (
               <p className="ml-disagreement">{mlAssessment.disagreementNote}</p>
             )}
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                void exportAnonymizedFeedbackJson().then(triggerFeedbackDownload)
+              }}
+            >
+              Export feedback data
+            </button>
           </div>
         )}
       </section>
