@@ -1,7 +1,7 @@
 {
   "name": "pinky-up",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "A browser extension that compares gender-marketed products, unit prices and ingredients to assess price differences.",
   "scripts": {

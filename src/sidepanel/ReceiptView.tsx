@@ -153,7 +153,7 @@ export default function ReceiptView({ onOpenReport, onOpenHistory }: ReceiptView
       </div>
 
       {confirmClear && (
-        <div className="confirm-card" role="dialog" aria-label="Confirm clearing receipt">
+        <div className="confirm-card" role="dialog" aria-label="Confirm clearing digital comparison summary">
           <strong>Clear this summary?</strong>
           <p>This hides these pairs from the summary but keeps saved reports and product details intact.</p>
           <div>
