@@ -37,7 +37,7 @@ describe('Amazon candidate result parsing', () => {
       brand: 'CeraVe',
       title: 'CeraVe Hydrating Facial Cleanser 236 ml',
       price: 14.99,
-      currency: '$',
+      currency: 'USD',
       asin: 'B000CERAVE1',
       productUrl: 'https://www.amazon.com/dp/B000CERAVE1',
       provenance: {
@@ -56,7 +56,7 @@ describe('Amazon candidate result parsing', () => {
 
     expect(ordinary).toMatchObject({
       startingPrice: 9,
-      startingCurrency: '$',
+      startingCurrency: 'USD',
       provenance: {
         startingPrice: { source: 'adapter' },
         startingCurrency: { source: 'adapter' },
@@ -65,6 +65,36 @@ describe('Amazon candidate result parsing', () => {
     expect(ordinary?.price).toBeUndefined()
     expect(incomplete?.price).toBeUndefined()
     expect(incomplete?.brand).toBeUndefined()
+  })
+
+  it('preserves selected scent and pack quantity in parsed variation details', () => {
+    const candidates = parseAmazonSearchResults(
+      documentFrom(`
+        <div data-component-type="s-search-result" data-asin="B0SECRET001">
+          <h2><span>Secret</span><a href="/dp/B0SECRET001">
+            Secret Clinical Antiperspirant Powder Fresh 2.6 oz Pack of 1
+          </a></h2>
+        </div>
+        <div data-component-type="s-search-result" data-asin="B0SECRET004">
+          <h2><span>Secret</span><a href="/dp/B0SECRET004">
+            Secret Clinical Antiperspirant Powder Fresh 2.6 oz Pack of 4
+          </a></h2>
+        </div>
+        <div data-component-type="s-search-result" data-asin="B0SECRETPOW">
+          <h2><span>Secret</span><a href="/dp/B0SECRETPOW">
+            Secret Clinical Antiperspirant Unscented 2.6 oz Pack of 1
+          </a></h2>
+        </div>
+      `),
+      { productUrl },
+    )
+
+    expect(candidates.map(({ size }) => size)).toEqual([
+      '2.6 oz Pack of 1',
+      '2.6 oz Pack of 4',
+      '2.6 oz Pack of 1',
+    ])
+    expect(candidates).toHaveLength(3)
   })
 })
 
@@ -86,6 +116,61 @@ describe('Amazon candidate search adapter', () => {
     )
   })
 
+  it('removes duplicate descriptions but keeps different packs and scents', async () => {
+    const candidates = parseAmazonSearchResults(
+      documentFrom(`
+        <div data-component-type="s-search-result" data-asin="B0SECRET001">
+          <h2><span>Secret</span><a href="/dp/B0SECRET001">
+            Secret Clinical Antiperspirant Powder Fresh 2.6 oz Pack of 1
+          </a></h2>
+        </div>
+        <div data-component-type="s-search-result" data-asin="B0SECRET002">
+          <h2><span>Secret</span><a href="/dp/B0SECRET002">
+            Secret Clinical Antiperspirant Powder Fresh 2.6 oz Pack of 1
+          </a></h2>
+        </div>
+        <div data-component-type="s-search-result" data-asin="B0SECRET004">
+          <h2><span>Secret</span><a href="/dp/B0SECRET004">
+            Secret Clinical Antiperspirant Powder Fresh 2.6 oz Pack of 4
+          </a></h2>
+        </div>
+        <div data-component-type="s-search-result" data-asin="B0SECRETPOW">
+          <h2><span>Secret</span><a href="/dp/B0SECRETPOW">
+            Secret Clinical Antiperspirant Unscented 2.6 oz Pack of 1
+          </a></h2>
+        </div>
+      `),
+      { productUrl },
+    )
+    const source = normalizeProduct({
+      retailer: 'Amazon',
+      title: 'Secret Clinical Antiperspirant Powder Fresh 2.6 oz Pack of 1',
+      brand: 'Secret',
+      category: 'deodorant',
+      size: '2.6 oz Pack of 1',
+      productUrl,
+      asin: 'B0SOURCE001',
+    })
+    const result = await discoverCandidateProducts(source, {
+      adapters: [{
+        id: 'fixture-amazon',
+        name: 'Amazon fixture',
+        searchProducts: async () => candidates,
+      }],
+    })
+
+    expect(result.candidates.map(({ asin }) => asin)).toEqual([
+      'B0SECRET001',
+      'B0SECRET004',
+      'B0SECRETPOW',
+    ])
+    expect(result.candidates.map(({ size }) => size)).toEqual([
+      '2.6 oz Pack of 1',
+      '2.6 oz Pack of 4',
+      '2.6 oz Pack of 1',
+    ])
+  })
+
   it('fetches same-origin search results and parses product candidates', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -94,7 +179,7 @@ describe('Amazon candidate search adapter', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const candidates = await amazonAdapter.searchProducts(
+    const candidates = await amazonAdapter.searchProducts!(
       'CeraVe cleanser',
       { productUrl },
     )
@@ -114,7 +199,7 @@ describe('Amazon candidate search adapter', () => {
     }))
 
     await expect(
-      amazonAdapter.searchProducts('cleanser', { productUrl }),
+      amazonAdapter.searchProducts!('cleanser', { productUrl }),
     ).rejects.toMatchObject({ code: 'blocked' })
   })
 
@@ -122,7 +207,7 @@ describe('Amazon candidate search adapter', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
 
     await expect(
-      amazonAdapter.searchProducts('cleanser', { productUrl }),
+      amazonAdapter.searchProducts!('cleanser', { productUrl }),
     ).rejects.toMatchObject({ code: 'network' })
   })
 })

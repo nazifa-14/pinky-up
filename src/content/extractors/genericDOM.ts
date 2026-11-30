@@ -15,15 +15,16 @@ export function extractGenericDOM(doc: Document): ExtractedProductData {
   const getAttribute = (selector: string, attribute: string) =>
     doc.querySelector(selector)?.getAttribute(attribute)?.trim() || undefined
 
-  addField(result, 'title', getProductTitle(doc), 'dom', 0.7)
+  const title = getProductTitle(doc)
+  addField(result, 'title', title?.value, 'dom', 0.7, title?.locator)
   addField(result, 'brand',
     getText('[itemprop="brand"] [itemprop="name"]', '[itemprop="brand"]', '[class*="brand"]'),
-    'dom', 0.65)
+    'dom', 0.65, '[itemprop="brand"] / [class*="brand"]')
   addField(result, 'category',
     getText('[itemprop="category"]', '[data-product-category]') ||
       getAttribute('[itemprop="category"]', 'content') ||
       getAttribute('[data-product-category]', 'data-product-category'),
-    'dom', 0.65)
+    'dom', 0.65, '[itemprop="category"] / [data-product-category]')
 
   const image = doc.querySelector<HTMLImageElement>(
     '[itemprop="image"], main img, article img',
@@ -33,16 +34,32 @@ export function extractGenericDOM(doc: Document): ExtractedProductData {
       image?.getAttribute('src') ||
       image?.getAttribute('data-src') ||
       image?.currentSrc,
-    'dom', 0.65)
+    'dom', 0.65, '[itemprop="image"], main img, article img')
 
   const currency =
     getAttribute('[itemprop="priceCurrency"]', 'content') ||
     getText('[itemprop="priceCurrency"]')
-  const priceCandidates: Array<{ value: string; allowBareAmount: boolean }> = []
+  const priceCandidates: Array<{
+    value: string
+    allowBareAmount: boolean
+    locator: string
+  }> = []
   const itemPrice = getAttribute('[itemprop="price"]', 'content')
   const dataPrice = getAttribute('[data-price]', 'data-price')
-  if (itemPrice) priceCandidates.push({ value: itemPrice, allowBareAmount: true })
-  if (dataPrice) priceCandidates.push({ value: dataPrice, allowBareAmount: true })
+  if (itemPrice) {
+    priceCandidates.push({
+      value: itemPrice,
+      allowBareAmount: true,
+      locator: '[itemprop="price"]',
+    })
+  }
+  if (dataPrice) {
+    priceCandidates.push({
+      value: dataPrice,
+      allowBareAmount: true,
+      locator: '[data-price]',
+    })
+  }
   for (const selector of [
     '[class~="price"]',
     '[class*="product-price"]',
@@ -50,7 +67,7 @@ export function extractGenericDOM(doc: Document): ExtractedProductData {
     '[class*="current-price"]',
   ]) {
     const value = getText(selector)
-    if (value) priceCandidates.push({ value, allowBareAmount: false })
+    if (value) priceCandidates.push({ value, allowBareAmount: false, locator: selector })
   }
 
   for (const candidate of priceCandidates) {
@@ -60,18 +77,55 @@ export function extractGenericDOM(doc: Document): ExtractedProductData {
     if (!parsedPrice) continue
     const priceField = parsedPrice.isStartingPrice ? 'startingPrice' : 'price'
     const currencyField = parsedPrice.isStartingPrice ? 'startingCurrency' : 'currency'
-    addField(result, priceField, parsedPrice.price, 'dom', 0.65)
-    addField(result, currencyField, parsedPrice.currency, 'dom', 0.65)
+    addField(result, priceField, parsedPrice.price, 'dom', 0.65, candidate.locator)
+    addField(result, currencyField, parsedPrice.currency, 'dom', 0.65, candidate.locator)
     break
   }
 
-  addField(result, 'size', getProductSize(doc), 'dom', 0.55)
+  const size = getProductSize(doc)
+  addField(result, 'size', size?.value, 'dom', 0.55, size?.locator)
   addField(result, 'productUrl',
-    getAttribute('[itemprop="url"]', 'href'), 'dom', 0.55)
+    getAttribute('[itemprop="url"]', 'href'), 'dom', 0.55, '[itemprop="url"]')
+
+  addField(result, 'ingredients',
+    getProductValues(doc, '[itemprop="ingredients"], [data-product-ingredients]'),
+    'dom', 0.65, '[itemprop="ingredients"], [data-product-ingredients]')
+  addField(result, 'materials',
+    getProductValues(doc, '[itemprop="material"], [data-product-materials]'),
+    'dom', 0.65, '[itemprop="material"], [data-product-materials]')
+  addField(result, 'formulation',
+    getProductValue(doc, '[itemprop="formulation"], [data-product-formulation]'),
+    'dom', 0.65, '[itemprop="formulation"], [data-product-formulation]')
+  addField(result, 'features',
+    getProductValues(doc, '[itemprop="feature"], [data-product-feature]'),
+    'dom', 0.65, '[itemprop="feature"], [data-product-feature]')
+  addField(result, 'packaging',
+    getProductValue(doc, '[itemprop="packaging"], [data-product-packaging]'),
+    'dom', 0.65, '[itemprop="packaging"], [data-product-packaging]')
   return result
 }
 
-function getProductTitle(doc: Document): string | undefined {
+function getProductValues(doc: Document, selector: string): string[] | undefined {
+  const values = Array.from(doc.querySelectorAll<HTMLElement>(selector))
+    .filter((element) => !isUnrelatedPageElement(element))
+    .map((element) =>
+      (element.getAttribute('content') ||
+        element.getAttribute('data-product-ingredients') ||
+        element.getAttribute('data-product-materials') ||
+        element.getAttribute('data-product-feature') ||
+        element.textContent)?.trim().replace(/\s+/g, ' '),
+    )
+    .filter((value): value is string => Boolean(value))
+  return values.length ? values : undefined
+}
+
+function getProductValue(doc: Document, selector: string): string | undefined {
+  return getProductValues(doc, selector)?.[0]
+}
+
+function getProductTitle(
+  doc: Document,
+): { value: string; locator: string } | undefined {
   const selectors = [
     '[itemtype*="Product"] [itemprop="name"]',
     '[data-product-title]',
@@ -86,7 +140,7 @@ function getProductTitle(doc: Document): string | undefined {
     for (const element of doc.querySelectorAll<HTMLElement>(selector)) {
       if (isUnrelatedPageElement(element)) continue
       const text = element.textContent?.trim().replace(/\s+/g, ' ')
-      if (text && isReliableProductTitle(text)) return text
+      if (text && isReliableProductTitle(text)) return { value: text, locator: selector }
     }
   }
   const productTitleElements = doc.querySelectorAll<HTMLElement>('[class~="product-title"]')
@@ -94,13 +148,15 @@ function getProductTitle(doc: Document): string | undefined {
     const element = productTitleElements[0]
     const text = element.textContent?.trim().replace(/\s+/g, ' ')
     if (text && !isUnrelatedPageElement(element) && isReliableProductTitle(text)) {
-      return text
+      return { value: text, locator: '[class~="product-title"]' }
     }
   }
   return undefined
 }
 
-function getProductSize(doc: Document): string | undefined {
+function getProductSize(
+  doc: Document,
+): { value: string; locator: string } | undefined {
   const semanticSelectors = [
     '[itemprop="size"]',
     '[data-product-size]',
@@ -117,7 +173,7 @@ function getProductSize(doc: Document): string | undefined {
         !isUnrelatedPageElement(element) &&
         isReliableProductSize(normalized)
       ) {
-        return normalized
+        return { value: normalized, locator: selector }
       }
     }
   }
@@ -133,7 +189,7 @@ function getProductSize(doc: Document): string | undefined {
     const element = elements[0]
     const text = element.textContent?.trim().replace(/\s+/g, ' ')
     if (text && !isUnrelatedPageElement(element) && isReliableProductSize(text)) {
-      return text
+      return { value: text, locator: selector }
     }
   }
   return undefined

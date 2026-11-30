@@ -10,6 +10,7 @@ import {
   compareCategories,
   isKnownCurrencyCode,
 } from './comparison'
+import { hasSameProductIdentity } from './productIdentity'
 import {
   resolveMatchingConfig,
   type MatchingConfigOverrides,
@@ -97,8 +98,8 @@ export function rankCandidates(
   if (mode === 'cross-brand-equivalent' && !config.crossBrandEnabled) {
     return { ...baseResult, noTwinFound: true, reason: 'cross-brand-disabled' }
   }
-  const distinctCandidates = candidates.filter((candidate) =>
-    !isSourceProduct(source.raw, candidate),
+  const distinctCandidates = candidates.filter(
+    (candidate) => !isSourceProduct(source.raw, candidate),
   )
   if (!distinctCandidates.length) {
     return { ...baseResult, noTwinFound: true, reason: 'no-candidates' }
@@ -358,7 +359,7 @@ function getHardFilterReasons(
   ) {
     reasons.push('quantity-invalid')
   } else {
-    const ratio = rightQuantity.total.value / leftQuantity.total.value
+    const ratio = rightQuantity.individual.value / leftQuantity.individual.value
     if (
       ratio < config.minimumQuantityRatio ||
       ratio > config.maximumQuantityRatio
@@ -397,7 +398,7 @@ function getQuantityScore(
   ) {
     return undefined
   }
-  const ratio = right.total.value / left.total.value
+  const ratio = right.individual.value / left.individual.value
   if (!Number.isFinite(ratio) || ratio <= 0) return undefined
   const extent = Math.max(
     Math.abs(Math.log(config.minimumQuantityRatio)),
@@ -456,16 +457,27 @@ function deduplicateCandidates(
   const seen = new Set<string>()
   const result: Partial<Product>[] = []
   for (const candidate of candidates) {
-    const identity = candidate.asin
+    const exactIdentity = candidate.asin
       ? `${candidate.retailer || ''}:asin:${candidate.asin}`.toLowerCase()
       : candidate.productUrl
         ? `url:${candidate.productUrl.toLowerCase()}`
-        : candidate.title && candidate.brand
-          ? `${candidate.retailer || ''}:${candidate.brand}:${candidate.title}:${candidate.size || ''}`
-            .toLowerCase()
-          : undefined
-    if (identity && seen.has(identity)) continue
-    if (identity) seen.add(identity)
+        : undefined
+    const descriptiveIdentity = candidate.title?.trim() &&
+      candidate.brand?.trim() &&
+      candidate.size?.trim()
+      ? [
+          candidate.retailer?.trim().toLowerCase() || '',
+          candidate.brand.trim().normalize('NFKC').toLowerCase(),
+          candidate.title.trim().normalize('NFKC').toLowerCase(),
+          candidate.size.trim().normalize('NFKC').toLowerCase(),
+        ].join(':')
+      : undefined
+    if (
+      exactIdentity && seen.has(exactIdentity) ||
+      descriptiveIdentity && seen.has(descriptiveIdentity)
+    ) continue
+    if (exactIdentity) seen.add(exactIdentity)
+    if (descriptiveIdentity) seen.add(descriptiveIdentity)
     result.push(candidate)
   }
   return result
@@ -475,76 +487,5 @@ function isSourceProduct(
   source: Readonly<Partial<Product>>,
   candidate: Partial<Product>,
 ): boolean {
-  const sourceIdentifiers = getProductIdentifiers(source)
-  const candidateIdentifiers = getProductIdentifiers(candidate)
-  for (const identifier of sourceIdentifiers) {
-    if (candidateIdentifiers.has(identifier)) return true
-  }
-
-  const sourceUrl = normalizeProductUrl(source.productUrl)
-  const candidateUrl = normalizeProductUrl(candidate.productUrl)
-  return Boolean(sourceUrl && candidateUrl && sourceUrl === candidateUrl)
-}
-
-function getProductIdentifiers(
-  product: Readonly<Partial<Product>>,
-): Set<string> {
-  const identifiers = new Set<string>()
-  const explicitIdentifier = product.asin?.trim()
-  if (explicitIdentifier) identifiers.add(explicitIdentifier.toUpperCase())
-  if (product.productUrl) {
-    try {
-      const url = new URL(product.productUrl)
-      if (
-        url.hostname === 'amazon.com' ||
-        url.hostname.endsWith('.amazon.com')
-      ) {
-        const asin = url.pathname.match(/\/(?:dp|gp\/product)\/([a-z0-9]{10})(?:\/|$)/i)?.[1]
-        if (asin) identifiers.add(asin.toUpperCase())
-      }
-    } catch {
-      return identifiers
-    }
-  }
-  return identifiers
-}
-
-function normalizeProductUrl(value?: string): string | undefined {
-  if (!value) return undefined
-  try {
-    const url = new URL(value)
-    const hostname = url.hostname.toLowerCase().replace(/^www\./, '')
-    const asin = getAmazonAsin(url)
-    if (asin && (hostname === 'amazon.com' || hostname.endsWith('.amazon.com'))) {
-      return `amazon.com/dp/${asin}`
-    }
-
-    const pathname = url.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/'
-    const retainedParams = Array.from(url.searchParams.entries())
-      .filter(([name]) => !isTrackingParameter(name))
-      .sort(([leftName, leftValue], [rightName, rightValue]) =>
-        leftName.localeCompare(rightName) || leftValue.localeCompare(rightValue),
-      )
-    const search = new URLSearchParams(retainedParams).toString()
-    const port = url.port ? `:${url.port}` : ''
-    return `${hostname}${port}${pathname}${search ? `?${search}` : ''}`
-  } catch {
-    return undefined
-  }
-}
-
-function getAmazonAsin(url: URL): string | undefined {
-  if (
-    url.hostname !== 'amazon.com' &&
-    !url.hostname.endsWith('.amazon.com')
-  ) {
-    return undefined
-  }
-  return url.pathname.match(/\/(?:dp|gp\/product)\/([a-z0-9]{10})(?:\/|$)/i)?.[1]
-    ?.toUpperCase()
-}
-
-function isTrackingParameter(name: string): boolean {
-  return /^utm_/i.test(name) || /^(?:ref(?:_.+)?|pd_.+|pf_.+|dib_.+|qid|sr|tag|linkcode|camp|creative|gclid|fbclid|msclkid|sprefix|crid)$/i
-    .test(name)
+  return hasSameProductIdentity(source, candidate)
 }

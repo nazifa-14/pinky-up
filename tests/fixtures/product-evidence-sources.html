@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <head>
+    <meta property="product:brand" content="Example Brand">
+    <meta property="product:formulation" content="N/A">
+    <meta property="product:features" content="Fragrance-free, recycled packaging">
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Evidence Sample",
+        "brand": { "@type": "Brand", "name": "Example Brand" },
+        "ingredients": "Water, Glycerin",
+        "material": "Aluminum",
+        "additionalProperty": [
+          { "@type": "PropertyValue", "name": "formulation", "value": "gel" },
+          { "@type": "PropertyValue", "name": "feature", "value": "Fragrance-free" },
+          { "@type": "PropertyValue", "name": "packaging", "value": "tube" }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <span itemprop="ingredients">Water, Glycerin</span>
+      <span itemprop="material">Aluminum</span>
+      <span itemprop="feature">Fragrance-free</span>
+      <span itemprop="feature">Recyclable tube</span>
+    </main>
+  </body>
+</html>

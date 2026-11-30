@@ -14,6 +14,9 @@ export interface ProductFields {
   quantityUnit?: string
   ingredients?: string[]
   materials?: string[]
+  formulation?: string
+  features?: string[]
+  packaging?: string
   imageUrl?: string
   productUrl?: string
   asin?: string
@@ -28,6 +31,7 @@ export interface FieldProvenance {
 
 export interface FieldValue<T = unknown> extends FieldProvenance {
   value: T
+  locator?: string
 }
 
 export type ExtractedProductData = Partial<
@@ -38,9 +42,26 @@ export interface ProductConflict {
   field: ProductField
   chosen: FieldValue
   alternatives: FieldValue[]
+  observationIndexes?: {
+    chosen: number
+    alternatives: number[]
+  }
 }
 
 export interface Product extends ProductFields {
   provenance: Partial<Record<ProductField, FieldProvenance>>
   conflicts: ProductConflict[]
+  observations?: Partial<Record<ProductField, FieldValue[]>>
+  capturedAt?: string
+  notApplicable?: Partial<Record<EvidenceFieldName, FieldValue<'not-applicable'>>>
 }
+
+export type EvidenceFieldName =
+  | 'brand'
+  | 'category'
+  | 'quantity'
+  | 'ingredients'
+  | 'materials'
+  | 'formulation'
+  | 'features'
+  | 'packaging'

@@ -145,6 +145,29 @@ describe('rules-based candidate matching', () => {
     expect(result.rejected[0].reasons).toContain('quantity-unknown')
   })
 
+  it('keeps multipack variants eligible as product twins while comparing total pack quantity separately', () => {
+    const single = normalized({
+      title: 'Native Coconut and Vanilla Deodorant 2.65 oz',
+      brand: 'Native',
+      category: 'deodorant',
+      size: '2.65 oz (Pack of 1)',
+    })
+    const fourPack = normalized({
+      title: 'Native Coconut and Vanilla Deodorant 2.65 oz (Pack of 4)',
+      brand: 'Native',
+      category: 'deodorant',
+      size: '2.65 oz (Pack of 4)',
+    })
+    const ranked = rankCandidates(single, [fourPack.raw])
+
+    expect(ranked.candidates).toHaveLength(1)
+    expect(ranked.candidates[0].features.quantity).toBe(1)
+    expect(fourPack.quantity?.packCount).toBe(4)
+    expect(fourPack.quantity?.total.value).toBe(single.quantity?.individual.value! * 4)
+    expect(evaluateComparability(single, fourPack).attributes.quantity)
+      .toMatchObject({ state: 'mismatch' })
+  })
+
   it('rejects candidates below the configured score and reports No Twin Found', () => {
     const unrelatedTitle = product({
       title: 'CeraVe Resurfacing Retinol Serum 236 ml',
@@ -232,7 +255,7 @@ describe('comparability verdicts', () => {
     const result = evaluateComparability(source, candidate)
     expect(result.verdict).toBe('comparable')
     expect(result.score).toBe(1)
-    expect(result.attributes.ingredients.state).toBe('match')
+    expect(result.attributes.ingredients?.state).toBe('match')
 
     const missingAttributesSource = normalized({
       ...fixtures.source,
@@ -249,7 +272,7 @@ describe('comparability verdicts', () => {
       missingAttributesCandidate,
     )
     expect(withUnknowns.verdict).toBe('comparable')
-    expect(withUnknowns.attributes.ingredients.state).toBe('unknown')
+    expect(withUnknowns.attributes.ingredients?.state).toBe('unknown')
     expect(withUnknowns.score).toBe(1)
   })
 
@@ -260,7 +283,7 @@ describe('comparability verdicts', () => {
     })
     const result = evaluateComparability(source, candidate)
     expect(result.verdict).toBe('partly-comparable')
-    expect(result.attributes.ingredients.state).toBe('mismatch')
+    expect(result.attributes.ingredients?.state).toBe('mismatch')
   })
 
   it('returns not comparable for incompatible categories', () => {
@@ -279,7 +302,7 @@ describe('comparability verdicts', () => {
     })
     const result = evaluateComparability(source, incomplete)
     expect(result.verdict).toBe('not-enough-information')
-    expect(result.attributes.quantity.state).toBe('unknown')
+    expect(result.attributes.quantity?.state).toBe('unknown')
   })
 
   it('records cross-brand mismatch while allowing comparable verdicts when other evidence is sufficient', () => {
@@ -291,6 +314,6 @@ describe('comparability verdicts', () => {
       mode: 'cross-brand-equivalent',
     })
     expect(result.verdict).toBe('comparable')
-    expect(result.attributes.brand.state).toBe('mismatch')
+    expect(result.attributes.brand?.state).toBe('mismatch')
   })
 })

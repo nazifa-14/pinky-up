@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && node -e \"const {execFileSync}=require('child_process'),{readdirSync}=require('fs');const f=readdirSync('tests').filter(x=>/\\.tsx?$/.test(x)).map(x=>'tests/'+x);execFileSync('npx',['tsc','--noEmit','--jsx','react-jsx','--moduleResolution','bundler','--module','esnext','--target','es2022','--skipLibCheck','--strict',...f],{stdio:'inherit',shell:true})\"",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "fake-indexeddb": "^6.2.8",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",

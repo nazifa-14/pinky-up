@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+// @ts-expect-error jsdom has no bundled type declarations
 import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
 import { amazonAdapter, parseAmazonSearchResults } from '../src/adapters/amazon'
@@ -55,6 +56,32 @@ describe('universal extractors', () => {
     expect(extracted.brand?.value).toBe('Generic Brand')
     expect(extracted.price?.value).toBe(12.5)
     expect(extracted.currency?.value).toBe('GBP')
+  })
+
+  it('extracts only explicitly marked product composition and attribute details', () => {
+    const doc = fixture('product-evidence-sources.html')
+    const jsonLd = extractJsonLdData(doc)
+    const generic = extractGenericDOM(doc)
+    const product = extractProductFromPage(doc)
+
+    expect(jsonLd.ingredients?.value).toEqual(['Water, Glycerin'])
+    expect(jsonLd.materials?.value).toEqual(['Aluminum'])
+    expect(jsonLd.formulation?.value).toBe('gel')
+    expect(jsonLd.features?.value).toEqual(['Fragrance-free'])
+    expect(jsonLd.packaging?.value).toBe('tube')
+    expect(jsonLd.formulation?.locator).toBe('JSON-LD script 1')
+    expect(generic.ingredients?.value).toEqual(['Water, Glycerin'])
+    expect(generic.materials?.value).toEqual(['Aluminum'])
+    expect(generic.features?.value).toEqual(['Fragrance-free', 'Recyclable tube'])
+
+    expect(product.formulation).toBe('gel')
+    expect(product.notApplicable?.formulation?.source).toBe('meta')
+    expect(product.observations?.brand?.map(({ source }) => source))
+      .toEqual(['jsonld', 'meta'])
+    expect(product.observations?.features?.map(({ source }) => source))
+      .toEqual(['jsonld', 'meta', 'dom'])
+    expect(product.conflicts.some(({ field }) => field === 'formulation')).toBe(true)
+    expect(product.capturedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
   })
 
   it('extracts explicit category values without inferring them from titles', () => {
@@ -301,6 +328,63 @@ describe('retailer adapter and merge behavior', () => {
       source: 'adapter',
       confidence: 0.95,
     })
+    expect(product.startingCurrency).toBe('USD')
+  })
+
+  it('uses the selected Amazon variation price and ASIN instead of a different variation or general price', () => {
+    const extracted = amazonAdapter.extract(fixture('amazon-selected-variant-price.html'))
+
+    expect(extracted.price).toMatchObject({
+      value: 13.97,
+      source: 'adapter',
+      confidence: 0.95,
+      locator: expect.stringContaining('a-button-selected'),
+    })
+    expect(extracted.asin?.value).toBe('B0SECRET001')
+    expect(extracted.startingPrice).toBeUndefined()
+  })
+
+  it('keeps an Amazon selected-variation starting price separate from actual price', () => {
+    const extracted = amazonAdapter.extract(
+      fixture('amazon-selected-variant-from-price.html'),
+    )
+
+    expect(extracted.price).toBeUndefined()
+    expect(extracted.startingPrice?.value).toBe(9.79)
+    expect(extracted.asin?.value).toBe('B0SECRET001')
+    expect(extracted.startingCurrency?.value).toBe('$')
+  })
+
+  it('returns no actual price for Amazon range-only and out-of-stock listings', () => {
+    const rangeDoc = new JSDOM(
+      '<div id="corePriceDisplay_desktop_feature_div"><span class="a-price"><span class="a-offscreen">$12.99 - $19.99</span></span></div>',
+      { url: 'https://www.amazon.com/dp/B0RANGE001' },
+    ).window.document
+    const rangeExtracted = amazonAdapter.extract(rangeDoc)
+    expect(rangeExtracted.price).toBeUndefined()
+
+    const oosDoc = new JSDOM(
+      '<div id="availability"><span>Currently unavailable.</span></div><span id="productTitle">Out of Stock Item</span>',
+      { url: 'https://www.amazon.com/dp/B0OOS00001' },
+    ).window.document
+    const oosExtracted = amazonAdapter.extract(oosDoc)
+    expect(oosExtracted.price).toBeUndefined()
+    expect(oosExtracted.startingPrice).toBeUndefined()
+  })
+
+  it('disambiguates a dollar symbol only inside the Amazon.com adapter', () => {
+    const amazonDoc = new JSDOM(
+      '<span id="priceblock_ourprice">$9.00</span>',
+      { url: 'https://www.amazon.com/dp/B000000001' },
+    ).window.document
+    const otherDoc = new JSDOM(
+      '<span id="priceblock_ourprice">$9.00</span>',
+      { url: 'https://shop.example/product' },
+    ).window.document
+
+    expect(amazonAdapter.extract(amazonDoc).currency?.value).toBe('USD')
+    expect(amazonAdapter.extract(otherDoc).currency?.value).toBe('$')
+    expect(parsePrice('$9.00')).toEqual({ price: 9, currency: '$' })
   })
 
   it('does not turn a generic rating/quantity into a product price', () => {
@@ -350,6 +434,54 @@ describe('retailer adapter and merge behavior', () => {
       source: 'adapter',
       confidence: 0.95,
     })
+  })
+
+  it('records disagreement between selected-variant and structured prices', () => {
+    const merged = mergeExtractedData([
+      { price: candidate(9.79, 'jsonld', 0.95) },
+      { price: candidate(13.97, 'adapter', 0.95) },
+    ])
+
+    expect(merged.price).toBe(13.97)
+    expect(merged.conflicts).toContainEqual(expect.objectContaining({
+      field: 'price',
+      chosen: expect.objectContaining({ value: 13.97, source: 'adapter' }),
+      alternatives: [expect.objectContaining({ value: 9.79, source: 'jsonld' })],
+    }))
+    expect(merged.observations?.price?.map(({ value }) => value))
+      .toEqual([13.97, 9.79])
+  })
+
+  it('uses an adapter currency code to resolve an otherwise ambiguous dollar symbol', () => {
+    const merged = mergeExtractedData([
+      { currency: candidate('$', 'dom', 0.65) },
+      { currency: candidate('USD', 'adapter', 0.9) },
+    ])
+
+    expect(merged.currency).toBe('USD')
+    expect(merged.conflicts).toEqual([])
+    expect(merged.observations?.currency?.map(({ value }) => value))
+      .toEqual(['USD', '$'])
+  })
+
+  it('retains agreeing observations and points conflicts to their source observations', () => {
+    const merged = mergeExtractedData([
+      { brand: candidate('Example Brand', 'dom', 0.6) },
+      {
+        brand: candidate('Example Brand', 'jsonld', 0.9),
+        title: candidate('Different title', 'meta', 0.8),
+      },
+      { title: candidate('Selected title', 'adapter', 0.95) },
+    ])
+
+    expect(merged.observations?.brand?.map(({ source }) => source))
+      .toEqual(['jsonld', 'dom'])
+    expect(merged.conflicts?.[0].observationIndexes).toEqual({
+      chosen: 0,
+      alternatives: [1],
+    })
+    expect(merged.observations?.title?.[0].value).toBe('Selected title')
+    expect(merged.observations?.title?.[1].value).toBe('Different title')
   })
 
   it('does not report a conflict for a shortened title that preserves the same product terms', () => {

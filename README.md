@@ -113,6 +113,29 @@ comparability verdict, consolidates attribute explanations, and identifies
 conflicting extracted fields with their chosen/alternative sources and
 confidence.
 
+## Evidence-backed comparison reports
+
+When candidate discovery completes, the service worker creates a versioned
+report, including searches with no returned candidates. Reports snapshot the
+source and candidates, matching context, all retained extraction observations,
+conflicts, evidence-linked attribute comparisons, price calculations, and
+assessment explanations. Same-brand and cross-brand results remain separate.
+Reports are historical snapshots; later page changes do not update them.
+
+Actual and unit-price differences are calculated only when both products have
+actual prices, compatible quantities, and the same supported ISO currency
+code. Currency symbols such as `$` are retained as observed but are not
+silently mapped to a currency code. Starting prices are shown separately and
+are excluded from benchmarks. Price freshness is based on captured timestamps;
+missing source timestamps are marked unknown. Extraction confidence is
+preserved separately from source reliability, which is currently unassessed.
+
+Report history is stored locally in IndexedDB, keeps at most 100 reports, and
+can be deleted one report at a time or cleared from the side panel. A report
+is not created for a failed/blocked search because no completed candidate
+discovery result exists. Receipt scanning, cloud storage, and PDF export are
+not part of this phase.
+
 ## Documentation
 
 - [React Documentation](https://reactjs.org/)

@@ -1,5 +1,5 @@
 import { getAdapterForUrl } from '../adapters/registry'
-import type { ExtractedProductData, Product } from './types'
+import type { EvidenceFieldName, ExtractedProductData, Product } from './types'
 import { extractGenericDOM } from '../content/extractors/genericDOM'
 import { extractJsonLdData } from '../content/extractors/jsonLd'
 import { extractMetaTags } from '../content/extractors/metaTags'
@@ -36,13 +36,44 @@ export function extractProductFromPage(doc: Document): Product {
   universal.push(pageFields)
 
   const merged = mergeExtractedData(universal)
+  const notApplicable = findNotApplicableObservations(merged.observations)
   const product = {
     ...merged,
     provenance: merged.provenance || {},
     conflicts: merged.conflicts || [],
+    capturedAt: new Date().toISOString(),
+    ...(Object.keys(notApplicable).length ? { notApplicable } : {}),
   }
   logProductPriceTrace('coordinator.merged', product)
   return product
+}
+
+function findNotApplicableObservations(
+  observations: Product['observations'],
+): NonNullable<Product['notApplicable']> {
+  const fields: EvidenceFieldName[] = [
+    'brand',
+    'category',
+    'quantity',
+    'ingredients',
+    'materials',
+    'formulation',
+    'features',
+    'packaging',
+  ]
+  const result: NonNullable<Product['notApplicable']> = {}
+  for (const field of fields) {
+    const observation = observations?.[field]?.find(({ value }) => {
+      const values = Array.isArray(value) ? value : [value]
+      return values.length === 1 &&
+        typeof values[0] === 'string' &&
+        /^(?:n\/a|not applicable)$/i.test(values[0].trim())
+    })
+    if (observation) {
+      result[field] = { ...observation, value: 'not-applicable' }
+    }
+  }
+  return result
 }
 
 function safeHostname(url: string): string | undefined {

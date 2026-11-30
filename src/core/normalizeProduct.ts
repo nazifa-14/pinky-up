@@ -131,6 +131,21 @@ export function normalizeProduct(
       product.provenance?.materials,
       certaintyFor('materials'),
     ),
+    formulation: normalizeExplicitText(
+      product.formulation,
+      product.provenance?.formulation,
+      certaintyFor('formulation'),
+    ),
+    features: normalizeExplicitTexts(
+      product.features,
+      product.provenance?.features,
+      certaintyFor('features'),
+    ),
+    packaging: normalizeExplicitText(
+      product.packaging,
+      product.provenance?.packaging,
+      certaintyFor('packaging'),
+    ),
   }
 }
 
@@ -157,13 +172,22 @@ function normalizeBrand(
   certainty: Certainty,
 ): NormalizedText | undefined {
   if (!original?.trim()) return undefined
-  const value = original
+  const normalized = original
     .normalize('NFKC')
     .replace(/&/g, ' and ')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, '')
     .trim()
     .replace(/\s+/g, ' ')
+    .replace(/^by\s+/i, '')
+    .replace(/\s+official\s+store$/i, '')
+    .replace(/\s+inc$/i, '')
+    .trim()
+  const repeatedBrandLabel = normalized.match(/^(.+?)\s+brand\s+(.+)$/)
+  const value = repeatedBrandLabel &&
+    repeatedBrandLabel[1] === repeatedBrandLabel[2]
+    ? repeatedBrandLabel[1]
+    : normalized
   return { original, value, certainty, provenance }
 }
 
@@ -232,7 +256,10 @@ function normalizeQuantity(
     return undefined
   }
 
-  const packCount = readPackCount(quantityText, match.index, match[0].length)
+  const packCount = readPackCount(quantityText, match.index, match[0].length) ??
+    readTitlePackCount(product.title, amount, unitAlias) ??
+    1
+  const ambiguousMeasurements = hasAmbiguousMeasurements(quantityText)
   const individualResolution = 10 ** -parsedAmount.decimalPlaces *
     (volumeFactor ?? massFactor ?? 1)
   const quantityField: ProductField = originalSize ? 'size' : 'quantity'
@@ -248,7 +275,7 @@ function normalizeQuantity(
     totalResolution: individualResolution * packCount,
     countUnit,
     packCount,
-    certainty: certaintyFor(quantityField),
+    certainty: ambiguousMeasurements ? 'uncertain' : certaintyFor(quantityField),
     original: {
       size: originalSize,
       quantity: product.quantity,
@@ -256,6 +283,42 @@ function normalizeQuantity(
     },
     provenance,
   }
+}
+
+function hasAmbiguousMeasurements(text: string): boolean {
+  const matches = Array.from(
+    text.matchAll(new RegExp(quantityPattern.source, 'gi')),
+  )
+  if (matches.length < 2) return false
+
+  const measurements = matches.map((match) => {
+    const amount = parseLocalizedAmount(match[1])
+    const unitAlias = normalizeUnitAlias(
+      match[2].toLowerCase().replace(/[.\s]/g, ''),
+    )
+    const volumeFactor = volumeUnits[unitAlias]
+    const massFactor = massUnits[unitAlias]
+    const countUnit = countUnits[unitAlias]
+    if (volumeFactor != null) {
+      return { dimension: 'volume', value: amount.value * volumeFactor }
+    }
+    if (massFactor != null) {
+      return { dimension: 'mass', value: amount.value * massFactor }
+    }
+    if (countUnit) {
+      return { dimension: 'count', value: amount.value }
+    }
+    return undefined
+  })
+  const first = measurements[0]
+  if (!first) return true
+
+  return measurements.some((measurement) =>
+    !measurement ||
+    measurement.dimension !== first.dimension ||
+    Math.abs(measurement.value - first.value) >
+      Math.max(Math.abs(first.value) * 0.01, 0.000001),
+  )
 }
 
 function parseLocalizedAmount(input: string): {
@@ -301,7 +364,15 @@ function readPackCount(
   text: string,
   quantityStart: number,
   quantityLength: number,
-): number {
+): number | undefined {
+  return readExplicitPackCount(text, quantityStart, quantityLength)
+}
+
+function readExplicitPackCount(
+  text: string,
+  quantityStart: number,
+  quantityLength: number,
+): number | undefined {
   const prefix = text.slice(0, quantityStart)
   const suffix = text.slice(quantityStart + quantityLength)
   const packOf = text.match(/\bpack\s+of\s+(\d+)\b/i)
@@ -310,8 +381,25 @@ function readPackCount(
   const afterMeasure = suffix.match(/^\s*[x×]\s*(\d+(?:[.,]\d+)?)/i)
   const count = packOf?.[1] || numberPack?.[1] ||
     beforeMeasure?.[1] || afterMeasure?.[1]
-  const packCount = count ? Number(count.replace(',', '.')) : 1
-  return Number.isInteger(packCount) && packCount > 0 ? packCount : 1
+  if (!count) return undefined
+  const packCount = Number(count.replace(',', '.'))
+  return Number.isInteger(packCount) && packCount > 0 ? packCount : undefined
+}
+
+function readTitlePackCount(
+  title: string | undefined,
+  amount: number,
+  unitAlias: string,
+): number | undefined {
+  if (!title) return undefined
+  const titleQuantity = quantityPattern.exec(title)
+  if (!titleQuantity) return undefined
+  const titleAmount = parseLocalizedAmount(titleQuantity[1]).value
+  const titleUnit = normalizeUnitAlias(
+    titleQuantity[2].toLowerCase().replace(/[.\s]/g, ''),
+  )
+  if (titleAmount !== amount || titleUnit !== unitAlias) return undefined
+  return readExplicitPackCount(title, titleQuantity.index, titleQuantity[0].length)
 }
 
 function normalizeIngredients(
@@ -358,6 +446,34 @@ function normalizeMaterials(
     }
   }
   return normalized
+}
+
+function normalizeExplicitText(
+  original: string | undefined,
+  provenance: Product['provenance'][keyof Product['provenance']],
+  certainty: Certainty,
+): NormalizedText | undefined {
+  if (!original?.trim()) return undefined
+  return {
+    original,
+    value: normalizeListItem(original),
+    certainty,
+    provenance,
+  }
+}
+
+function normalizeExplicitTexts(
+  originals: string[] | undefined,
+  provenance: Product['provenance'][keyof Product['provenance']],
+  certainty: Certainty,
+): NormalizedText[] {
+  const seen = new Set<string>()
+  return (originals || []).flatMap((original) => {
+    const value = normalizeListItem(original)
+    if (!value || seen.has(value)) return []
+    seen.add(value)
+    return [{ original, value, certainty, provenance }]
+  })
 }
 
 function normalizeListItem(value: string): string {

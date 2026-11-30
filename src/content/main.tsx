@@ -58,7 +58,7 @@ function detectAndSendProduct() {
   }
 
   const serialized = JSON.stringify({
-    product: result,
+    product: result ? { ...result, capturedAt: undefined } : null,
     requestId: currentRequestId,
     matchingStatus,
   })
@@ -132,6 +132,7 @@ function startMatching(
         requestId,
         status,
         result,
+        sourcePageUrl: window.location.href,
       })
     })
     .catch((error: unknown) => {
@@ -157,7 +158,12 @@ function startMatching(
 
 function getProductKey(product: NonNullable<typeof currentProduct>): string {
   const identity = product.asin || product.productUrl || window.location.href
-  return `${identity}:${product.brand || ''}:${product.title || ''}`.toLowerCase()
+  return [
+    identity,
+    product.brand || '',
+    product.title || '',
+    product.size || '',
+  ].join(':').toLowerCase()
 }
 
 function createRequestId(): string {

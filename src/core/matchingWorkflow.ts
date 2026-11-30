@@ -37,6 +37,8 @@ export type MatchingPanelState =
       status: 'success' | 'empty'
       requestId: string
       result: ProductMatchingWorkflowResult
+      reportId?: string
+      reportPersistenceError?: string
     }
   | {
       status: 'error'

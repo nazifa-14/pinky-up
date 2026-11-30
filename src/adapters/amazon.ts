@@ -103,7 +103,14 @@ export const amazonAdapter: RetailerAdapter = {
       return undefined
     }
 
-    addField(result, 'title', getText('#productTitle', '#title'), 'adapter', 0.98)
+    addField(
+      result,
+      'title',
+      getText('#productTitle', '#title'),
+      'adapter',
+      0.98,
+      '#productTitle, #title',
+    )
 
     const categoryBreadcrumbs = readAmazonBreadcrumbs(doc)
     addField(
@@ -112,16 +119,24 @@ export const amazonAdapter: RetailerAdapter = {
       categoryBreadcrumbs[categoryBreadcrumbs.length - 1],
       'adapter',
       0.82,
+      '#wayfinding-breadcrumbs_container, #wayfinding-breadcrumbs_feature_div',
     )
 
     const brand = getText('#bylineInfo', '#brand', 'tr.po-brand td.a-span9')
       ?.replace(/^Visit the /i, '')
       .replace(/ Store$/i, '')
       .trim()
-    addField(result, 'brand', brand, 'adapter', 0.9)
+    addField(
+      result,
+      'brand',
+      brand,
+      'adapter',
+      0.9,
+      '#bylineInfo, #brand, tr.po-brand td.a-span9',
+    )
 
-    const selectedVariation = doc.querySelector<HTMLInputElement>(
-      '#inline-twister-row-size_name li[data-asin] input[aria-checked="true"]',
+    const selectedVariation = doc.querySelector<HTMLElement>(
+      '#inline-twister-row-size_name li[data-asin] input[aria-checked="true"], #variation_size_name li[data-asin] input[aria-checked="true"], #inline-twister-row-size_name .a-button-selected, #variation_size_name .a-button-selected',
     )?.closest('li[data-asin]')
     const selectedVariationText =
       selectedVariation?.querySelector('.twister_swatch_price')?.textContent?.trim() ||
@@ -149,9 +164,10 @@ export const amazonAdapter: RetailerAdapter = {
       '#priceblock_dealprice',
       '#priceblock_saleprice',
     ]
-    const selectedVariationParsed = parsePrice(
+    const marketplaceCurrency = getAmazonMarketplaceCurrency(doc)
+    const selectedVariationParsed = parseAmazonPrice(
       normalizedVariationText,
-      undefined,
+      marketplaceCurrency,
       { allowBareAmount: true },
     )
     logPriceTrace('amazon.selected-variation.parse', {
@@ -173,13 +189,18 @@ export const amazonAdapter: RetailerAdapter = {
       startingSource: selectedVariationParsed?.isStartingPrice ? 'adapter' : undefined,
       startingConfidence: selectedVariationParsed?.isStartingPrice ? 0.95 : undefined,
     })
-    const selectedPrice = selectedVariationParsed || findPrice(selectedVariationPrice, doc)
-    const productPrice = selectedPrice || findPrice(generalPrice, doc)
+    const selectedPrice = selectedVariationParsed ||
+      findPrice(selectedVariationPrice, doc, marketplaceCurrency)
+    const productPrice = selectedPrice ||
+      findPrice(generalPrice, doc, marketplaceCurrency)
     if (productPrice) {
       const priceField = productPrice.isStartingPrice ? 'startingPrice' : 'price'
       const currencyField = productPrice.isStartingPrice ? 'startingCurrency' : 'currency'
-      addField(result, priceField, productPrice.price, 'adapter', 0.95)
-      addField(result, currencyField, productPrice.currency, 'adapter', 0.9)
+      const priceLocator = selectedPrice
+        ? '#inline-twister-row-size_name .a-button-selected, #variation_size_name .a-button-selected'
+        : generalPrice.join(', ')
+      addField(result, priceField, productPrice.price, 'adapter', 0.95, priceLocator)
+      addField(result, currencyField, productPrice.currency, 'adapter', 0.9, priceLocator)
     }
 
     const image = doc.querySelector<HTMLImageElement>('#landingImage')
@@ -202,11 +223,11 @@ export const amazonAdapter: RetailerAdapter = {
     )?.[0]
     addField(result, 'size', selectedSize || rowSize || titleSize, 'adapter', 0.85)
 
-    const asin =
+    const asin = selectedVariation?.getAttribute('data-asin') ||
       doc.querySelector<HTMLInputElement>('input[name="ASIN"]')?.value ||
       doc.querySelector<HTMLInputElement>('#ASIN')?.value ||
       doc.querySelector('[data-asin]')?.getAttribute('data-asin')
-    addField(result, 'asin', asin, 'adapter', 0.95)
+    addField(result, 'asin', asin, 'adapter', 0.95, 'input[name="ASIN"], #ASIN, [data-asin]')
     return result
   },
 }
@@ -251,7 +272,8 @@ export function parseAmazonSearchResults(
       const priceText = card.querySelector(
         '.a-price:not(.a-text-price) .a-offscreen',
       )?.textContent?.trim()
-      const price = parsePrice(priceText)
+      const marketplaceCurrency = getAmazonMarketplaceCurrencyFromUrl(sourceUrl.href)
+      const price = parseAmazonPrice(priceText, marketplaceCurrency)
       const image = card.querySelector<HTMLImageElement>('img.s-image')
       const imageUrl = image?.getAttribute('src') ||
         image?.getAttribute('data-src') ||
@@ -260,6 +282,7 @@ export function parseAmazonSearchResults(
 
       const candidate: Partial<Product> = {
         retailer: 'Amazon',
+        capturedAt: new Date().toISOString(),
         title,
         brand,
         size,
@@ -295,13 +318,56 @@ export function parseAmazonSearchResults(
 function findPrice(
   selectors: string[],
   doc: Document,
+  fallbackCurrency?: string,
 ) {
   for (const selector of selectors) {
     const text = doc.querySelector(selector)?.textContent?.trim()
-    const parsed = parsePrice(text, undefined, { allowBareAmount: true })
+    const parsed = parseAmazonPrice(text, fallbackCurrency, { allowBareAmount: true })
     if (parsed) return parsed
   }
   return undefined
+}
+
+function parseAmazonPrice(
+  input: string | number | null | undefined,
+  marketplaceCurrency?: string,
+  options: { allowBareAmount?: boolean } = {},
+) {
+  const parsed = parsePrice(input, marketplaceCurrency, options)
+  if (
+    parsed?.currency === '$' &&
+    marketplaceCurrency &&
+    isDollarCurrencyCode(marketplaceCurrency)
+  ) {
+    return { ...parsed, currency: marketplaceCurrency }
+  }
+  return parsed
+}
+
+function isDollarCurrencyCode(value: string): boolean {
+  return new Set([
+    'USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'TWD', 'BND', 'FJD',
+    'XCD', 'BBD', 'BSD', 'JMD', 'TTD', 'UYU', 'ARS', 'CLP', 'COP',
+    'MXN', 'PEN', 'DOP', 'KYD',
+  ]).has(value.toUpperCase())
+}
+
+function getAmazonMarketplaceCurrency(doc: Document): string | undefined {
+  const explicitCurrency = doc.querySelector<HTMLMetaElement>(
+    'meta[property="product:price:currency"], meta[itemprop="priceCurrency"], meta[property="og:price:currency"]',
+  )?.content?.trim().toUpperCase()
+  return explicitCurrency || getAmazonMarketplaceCurrencyFromUrl(doc.URL)
+}
+
+function getAmazonMarketplaceCurrencyFromUrl(value: string): string | undefined {
+  try {
+    const hostname = new URL(value).hostname.toLowerCase()
+    return hostname === 'amazon.com' || hostname.endsWith('.amazon.com')
+      ? 'USD'
+      : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function readAmazonBreadcrumbs(doc: Document): string[] {
@@ -341,7 +407,7 @@ function getAmazonSourceUrl(productUrl?: string): URL | undefined {
 
 function extractSearchResultSize(title: string): string | undefined {
   return title.match(
-    /\b(?:\d+\s*[x×]\s*)?\d+(?:[.,]\d+)?\s*(?:fl\.?\s*oz|ml|l|g|kg|oz|tablets?|pieces?|units?|ct)\b(?:\s*(?:\(\s*pack\s+of\s+\d+\s*\)|[x×]\s*\d+|\d+-pack))?/i,
+    /\b(?:\d+\s*[x×]\s*)?\d+(?:[.,]\d+)?\s*(?:fl\.?\s*oz|ml|l|g|kg|oz|tablets?|pieces?|units?|ct)\b(?:\s*(?:\(\s*pack\s+of\s+\d+\s*\)|pack\s+of\s+\d+|[x×]\s*\d+|\d+-pack))?/i,
   )?.[0]
 }
 

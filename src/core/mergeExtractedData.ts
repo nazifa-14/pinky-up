@@ -20,9 +20,14 @@ export function mergeExtractedData(
     'retailer', 'title', 'brand', 'category', 'price', 'currency',
     'startingPrice', 'startingCurrency', 'size',
     'quantity', 'quantityUnit', 'ingredients', 'materials',
+    'formulation', 'features', 'packaging',
     'imageUrl', 'productUrl', 'asin',
   ]
-  const product: Partial<Product> = { provenance: {}, conflicts: [] }
+  const product: Partial<Product> = {
+    provenance: {},
+    conflicts: [],
+    observations: {},
+  }
 
   for (const field of fields) {
     const candidates = extractions
@@ -32,6 +37,9 @@ export function mergeExtractedData(
         sourcePriority[right.source] - sourcePriority[left.source] ||
         right.confidence - left.confidence,
       )
+    if (candidates.length) {
+      product.observations![field] = candidates.map((candidate) => ({ ...candidate }))
+    }
     const selected = candidates[0]
     if (!selected) continue
 
@@ -40,11 +48,22 @@ export function mergeExtractedData(
       source: selected.source,
       confidence: selected.confidence,
     }
-    const alternatives = candidates.filter((candidate) =>
-      !sameFieldValue(field, candidate.value, selected.value),
+    const alternativesWithIndexes = candidates.flatMap((candidate, index) =>
+      sameFieldValue(field, candidate.value, selected.value, selected.source)
+        ? []
+        : [{ candidate, index }],
     )
+    const alternatives = alternativesWithIndexes.map(({ candidate }) => candidate)
     if (alternatives.length) {
-      const conflict: ProductConflict = { field, chosen: selected, alternatives }
+      const conflict: ProductConflict = {
+        field,
+        chosen: selected,
+        alternatives,
+        observationIndexes: {
+          chosen: 0,
+          alternatives: alternativesWithIndexes.map(({ index }) => index),
+        },
+      }
       product.conflicts!.push(conflict)
     }
   }
@@ -52,12 +71,49 @@ export function mergeExtractedData(
   return product
 }
 
-function sameFieldValue(field: ProductField, left: unknown, right: unknown): boolean {
+function sameFieldValue(
+  field: ProductField,
+  left: unknown,
+  right: unknown,
+  selectedSource: FieldValue['source'],
+): boolean {
   if (sameValue(left, right)) return true
+  if (
+    field === 'currency' &&
+    selectedSource === 'adapter' &&
+    typeof left === 'string' &&
+    typeof right === 'string' &&
+    isCurrencySymbol(left) &&
+    isCompatibleCurrencyCode(right, left)
+  ) return true
   return field === 'title' &&
     typeof left === 'string' &&
     typeof right === 'string' &&
     isShortenedTitle(left, right)
+}
+
+function isCurrencySymbol(value: string): boolean {
+  return /^[€£₹₩₽₺₫¥$]$/.test(value.trim())
+}
+
+function isCompatibleCurrencyCode(code: string, symbol: string): boolean {
+  const dollarCurrencies = new Set([
+    'USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'TWD', 'BND', 'FJD',
+    'XCD', 'BBD', 'BSD', 'JMD', 'TTD', 'UYU', 'ARS', 'CLP', 'COP',
+    'MXN', 'PEN', 'DOP', 'KYD',
+  ])
+  const compatible: Record<string, ReadonlySet<string>> = {
+    '$': dollarCurrencies,
+    '€': new Set(['EUR']),
+    '£': new Set(['GBP']),
+    '₹': new Set(['INR']),
+    '₩': new Set(['KRW']),
+    '₽': new Set(['RUB']),
+    '₺': new Set(['TRY']),
+    '₫': new Set(['VND']),
+    '¥': new Set(['JPY', 'CNY']),
+  }
+  return compatible[symbol]?.has(code.trim().toUpperCase()) || false
 }
 
 function isShortenedTitle(left: string, right: string): boolean {

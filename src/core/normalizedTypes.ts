@@ -76,6 +76,9 @@ export interface NormalizedProduct {
   quantity?: NormalizedQuantity
   ingredients: NormalizedIngredient[]
   materials: NormalizedMaterial[]
+  formulation?: NormalizedText
+  features: NormalizedText[]
+  packaging?: NormalizedText
 }
 
 export type ComparisonState = 'match' | 'mismatch' | 'unknown'
@@ -89,6 +92,8 @@ export type UnitPriceUnavailableReason =
   | 'missing-price'
   | 'starting-price-only'
   | 'uncertain-price'
+  | 'conflicting-price'
+  | 'conflicting-quantity'
   | 'unknown-currency'
   | 'missing-quantity'
   | 'uncertain-quantity'

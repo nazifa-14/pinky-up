@@ -56,6 +56,12 @@ describe('product normalization', () => {
     }
     expect(compareBrands(withRaw({ brand: "L'Oréal Paris" }).brand,
       withRaw({ brand: 'LORÉAL  PARIS' }).brand).state).toBe('match')
+    expect(compareBrands(withRaw({ brand: 'by CeraVe' }).brand,
+      withRaw({ brand: 'CeraVe' }).brand).state).toBe('match')
+    expect(compareBrands(withRaw({ brand: 'CeraVe Official Store' }).brand,
+      withRaw({ brand: 'CeraVe' }).brand).state).toBe('match')
+    expect(compareBrands(withRaw({ brand: 'CeraVe Inc.' }).brand,
+      withRaw({ brand: 'CeraVe' }).brand).state).toBe('match')
     expect(compareBrands(withRaw({ brand: 'Brand A' }).brand,
       withRaw({ brand: 'Brand B' }).brand).state).toBe('mismatch')
   })
@@ -131,6 +137,61 @@ describe('product normalization', () => {
       packCount: 2,
     })
     expect(compareQuantities(twoPack, threePack).state).toBe('mismatch')
+  })
+
+  it.each([
+    'Native deodorant 2.6 oz × 4',
+    'Native deodorant 4PK 2.6 oz',
+    'Native deodorant 2.6 oz pack of 4',
+  ])('uses the explicitly stated pack count in the product title when size is per unit: %s', (title) => {
+    const normalized = normalizeProduct(product({
+      title,
+      size: '2.6 oz',
+      price: 12,
+      currency: 'USD',
+    }))
+
+    expect(normalized.quantity).toMatchObject({
+      individual: { value: 2.6 * 28.349523125, unit: 'g' },
+      total: { value: 10.4 * 28.349523125, unit: 'g' },
+      packCount: 4,
+      certainty: 'known',
+    })
+    const unitPrice = calculateUnitPrice(normalized)
+    expect(unitPrice.available).toBe(true)
+    if (unitPrice.available) {
+      expect(unitPrice.amount).toBeCloseTo(12 / (10.4 * 28.349523125), 8)
+    }
+  })
+
+  it('does not use a title pack count when its stated size differs from the extracted size', () => {
+    const normalized = normalizeProduct(product({
+      title: '4 pack of 3 oz deodorant',
+      size: '2.6 oz',
+    }))
+
+    expect(normalized.quantity).toMatchObject({
+      individual: { value: 2.6 * 28.349523125, unit: 'g' },
+      total: { value: 2.6 * 28.349523125, unit: 'g' },
+      packCount: 1,
+    })
+  })
+
+  it('uses a single quantity when pack count is absent and marks contradictory measures uncertain', () => {
+    const single = withRaw({ size: '2.65 oz' }).quantity
+    const equivalentUnits = withRaw({ size: '100 ml (3.38 fl oz)' }).quantity
+    const ambiguous = withRaw({ size: '100 ml and 30 g' }).quantity
+    const missing = withRaw({ title: 'Product without a declared quantity' }).quantity
+
+    expect(single).toMatchObject({
+      packCount: 1,
+      individual: { value: 2.65 * 28.349523125 },
+      total: { value: 2.65 * 28.349523125 },
+      certainty: 'known',
+    })
+    expect(equivalentUnits?.certainty).toBe('known')
+    expect(ambiguous?.certainty).toBe('uncertain')
+    expect(missing).toBeUndefined()
   })
 
   it('normalizes and deduplicates ingredients without merging similar names', () => {

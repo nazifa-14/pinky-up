@@ -10,6 +10,7 @@ export function addField(
   value: unknown,
   source: ExtractionSource,
   confidence: number,
+  locator?: string,
 ): void {
   if (value == null || value === '') return
   if (typeof value === 'string' && !value.trim()) return
@@ -19,5 +20,6 @@ export function addField(
     value: typeof value === 'string' ? value.trim() : value,
     source,
     confidence: Math.max(0, Math.min(1, confidence)),
+    locator,
   }
 }
