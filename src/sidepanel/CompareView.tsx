@@ -19,6 +19,7 @@ import type {
   MatchingPanelState,
 } from '../core/matchingWorkflow'
 import type { Product } from '../core/types'
+import type { CombinedMatchAssessment } from '../ml/combiner'
 import ProductImage from './ProductImage'
 import {
   formatLabel,
@@ -47,6 +48,7 @@ interface CompareViewProps {
   currentFeedback?: 'looks-right' | 'not-a-match'
   onMakeEvidenceCard: () => void
   feedbackMessage?: string
+  mlAssessment?: CombinedMatchAssessment
 }
 
 export default function CompareView({
@@ -63,6 +65,7 @@ export default function CompareView({
   currentFeedback,
   onMakeEvidenceCard,
   feedbackMessage,
+  mlAssessment,
 }: CompareViewProps) {
   const sourceSnapshot = getSourceSnapshot(report)
   const source = sourceSnapshot?.rawProduct || product
@@ -127,6 +130,16 @@ export default function CompareView({
             ? 'A promising listing is not proof of equivalence. Review the evidence and package size below.'
             : 'We look for similar products. A match does not mean the products or prices are the same.'}
         </p>
+        {mlAssessment?.ml && (
+          <div className="ml-signal" data-testid="ml-signal">
+            <span>
+              Experimental ML signal: {Math.round(mlAssessment.ml.score * 100)}% — {mlAssessment.ml.explanation}
+            </span>
+            {mlAssessment.disagreementNote && (
+              <p className="ml-disagreement">{mlAssessment.disagreementNote}</p>
+            )}
+          </div>
+        )}
       </section>
 
       {matchingState?.status === 'searching' && (
